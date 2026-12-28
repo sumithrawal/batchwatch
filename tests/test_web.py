@@ -129,7 +129,7 @@ def test_sign_out_ends_the_session(phone):
 def test_every_post_is_refused_without_its_csrf_token(phone):
     _upload(phone)
     posts = [r.path for r in views.router.routes if "POST" in r.methods]
-    assert len(posts) == 8
+    assert len(posts) == 9
     other = Phone(phone.url)
     other.sign_in()
     foreign = _token(other.get("/app/add").text)                            # a real token, but of another session
@@ -234,6 +234,46 @@ def test_preview_is_the_colour_photo_and_taps_through_to_a_zoom_page(phone, tmp_
     assert 'type="checkbox"' in phone.get("/app/memos/1/zoom").text
     phone.post("/app/memos/1/delete", {"reason": "duplicate"})
     assert list(tmp_path.iterdir()) == [] and phone.get("/app/memos/1/zoom").status_code == 410
+
+
+def test_turning_the_photo_turns_the_stored_file_and_is_logged(phone, tmp_path):
+    img = np.full((800, 448, 3), 255, np.uint8)
+    img[:100, :100] = (0, 0, 255)                                            # red, top left
+    red = cv2.imencode(".jpg", img)[1].tobytes()
+    main.app.dependency_overrides[papi.get_reader] = lambda: lambda d, k: _read(photo_jpeg=red)
+    _upload(phone)
+    fields = phone.sql("SELECT batch_raw, product_raw, field_confidence FROM purchases")
+    assert "Turn photo" in phone.get("/app/memos/1").text
+    r = phone.post("/app/memos/1/turn", page="/app/memos/1", headers={"HX-Request": "true"})
+    assert r.status_code == 200 and 'width="800" height="448"' in r.text
+    assert "turn=1" in r.text and "Photo turned to 90 degrees" in r.text
+    photo = Image.open(io.BytesIO(phone.get("/app/memos/1/photo").content)).convert("RGB")
+    assert photo.size == (800, 448) and photo.getpixel((790, 5))[1] < 60 and photo.getpixel((5, 5))[1] > 200     # clockwise
+    assert phone.sql("SELECT actor, action FROM purchase_events ORDER BY id") == [("Asha", "uploaded"), ("Asha", "turned")]
+    assert phone.sql("SELECT batch_raw, product_raw, field_confidence FROM purchases") == fields
+    assert "turned the photo of" in phone.get("/app/history").text
+    _upload(phone)                                                           # the same photo again stays turned
+    assert Image.open(io.BytesIO(phone.get("/app/memos/1/photo").content)).size == (800, 448)
+    for _ in range(3):                                                       # and as a plain form, without script
+        assert phone.post("/app/memos/1/turn", page="/app/memos/1").url.path == "/app/memos/1"
+    back = phone.get("/app/memos/1/photo").content
+    diff = np.abs(np.asarray(Image.open(io.BytesIO(back)), int) - np.asarray(Image.open(io.BytesIO(red)), int))
+    assert diff.mean() < 1 and len(list(tmp_path.iterdir())) == 1
+    phone.post("/app/memos/1/delete", {"reason": "duplicate"})
+    assert list(tmp_path.iterdir()) == [] and phone.c.post("/app/memos/1/turn", data={
+        "csrf": _token(phone.get("/app/add").text)}).status_code == 410
+
+
+def test_turning_a_grey_page_and_a_purchase_without_a_photo(phone):
+    _upload(phone)
+    phone.post("/app/memos/1/turn", page="/app/memos/1")
+    page = Image.open(io.BytesIO(phone.get("/app/memos/1/photo").content))
+    want = cv2.rotate(cv2.imdecode(np.frombuffer(PNG, np.uint8), 0), cv2.ROTATE_90_CLOCKWISE)
+    assert page.format == "PNG" and (np.asarray(page) == want).all()
+    with psycopg.connect(phone.url) as c:
+        c.execute("UPDATE purchases SET stored_image = NULL")
+    assert "Turn photo" not in phone.get("/app/memos/1").text
+    assert phone.post("/app/memos/1/turn", page="/app/memos/1").status_code == 404
 
 
 # ---------- fixing fields ----------

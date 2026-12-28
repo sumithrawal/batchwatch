@@ -32,6 +32,7 @@ from app.matching import matcher
 from app.purchases import api as purchases
 from app.purchases import delete as deletion
 from app.purchases import fix
+from app.purchases import turn as turning
 
 HERE = Path(__file__).parent
 templates = Jinja2Templates(directory=HERE / "templates")
@@ -308,7 +309,7 @@ def _memo(conn: psycopg.Connection, purchase_id: int) -> list[dict[str, Any]]:
 
 
 def _memo_page(request: Request, conn: psycopg.Connection, user: auth.User, rows: list[dict[str, Any]], status: int = 200,
-               typed: FormData | None = None, errors: dict[int, dict[str, str]] | None = None) -> Response:
+               typed: FormData | None = None, errors: dict[int, dict[str, str]] | None = None, **ctx: Any) -> Response:
     found = _all(conn, "SELECT m.id, m.purchase_id, m.tier, m.status, a.batch_raw AS listed FROM matches m JOIN quality_alerts a "
                        "ON a.id = m.alert_id WHERE m.purchase_id = ANY(%s) ORDER BY m.score DESC, m.id",
                  [r["id"] for r in rows])
@@ -337,7 +338,7 @@ def _memo_page(request: Request, conn: psycopg.Connection, user: auth.User, rows
                       "weak": [m for m in mine if m["status"] == "pending" and m["tier"] == "weak"],
                       "confirmed": [m for m in mine if m["status"] == "confirmed"]})
     return page(request, "memo.html", status, user=user, pending=_pending(conn), items=items, first=rows[0], lists=lists,
-                size=photo_size(rows[0]["stored_image"]),
+                size=photo_size(rows[0]["stored_image"]), turns=turning.count(conn, rows[0]["photo_sha256"]), **ctx,
                 kinds=KINDS, new="new" in request.query_params, saved="saved" in request.query_params, errors=errors)
 
 
@@ -405,6 +406,18 @@ def photo(purchase_id: int, small: bool = False, user: auth.User = Depends(signe
           conn: psycopg.Connection = Depends(get_conn)) -> Response:
     path = matches.stored_page(_memo(conn, purchase_id)[0]["stored_image"])
     return Response(thumbnail(path), media_type="image/jpeg") if small else matches.send_page(path)
+
+
+@router.post("/app/memos/{purchase_id}/turn")
+def turn_photo(request: Request, purchase_id: int, p: Posted = Depends(posted),
+               conn: psycopg.Connection = Depends(get_conn)) -> Response:
+    rows = _memo(conn, purchase_id)
+    matches.stored_page(rows[0]["stored_image"])
+    if not turning.turn(conn, purchase_id, p.user.name):
+        raise HTTPException(410, "This purchase was deleted while the page was open. Nothing was turned.")
+    if request.headers.get("HX-Request"):           # only the photo is swapped, so anything typed below stays
+        return _memo_page(request, conn, p.user, _memo(conn, purchase_id), turned=True)
+    return go(request, f"memos/{purchase_id}")
 
 
 @router.get("/app/memos/{purchase_id}/zoom")

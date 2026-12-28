@@ -9,7 +9,11 @@
 {% elif new %}<p>Compare each line with the pack. The batch number matters most.</p>{% endif %}
 {% if first.pharmacy_name or first.invoice_no %}<p class="small">{{ first.pharmacy_name or "" }}{% if first.invoice_no %}, bill {{ first.invoice_no }}{% endif %}{% if first.purchase_date %}, {{ first.purchase_date.strftime("%d %b %Y") }}{% endif %}</p>{% endif %}
 {% if size %}
-<a class="photo" href="{{ first.id }}/zoom"><img src="{{ first.id }}/photo?small=1" alt="The saved photo of this purchase" width="{{ size[0] }}" height="{{ size[1] }}"><span>Tap to zoom</span></a>
+<div id="photo">
+<a class="photo" href="{{ first.id }}/zoom"><img src="{{ first.id }}/photo?small=1&amp;turn={{ turns }}" alt="The saved photo of this purchase" width="{{ size[0] }}" height="{{ size[1] }}"><span>Tap to zoom</span></a>
+<form method="post" action="{{ first.id }}/turn" hx-post="{{ first.id }}/turn" hx-target="#photo" hx-select="#photo" hx-swap="outerHTML" hx-select-oob="#turned:innerHTML">{{ ui.token(csrf) }}<button id="turn" class="plain">Turn photo</button></form>
+</div>
+<p id="turned" class="sr" role="status">{% if turned %}Photo turned to {{ turns % 4 * 90 }} degrees.{% endif %}</p>
 {% elif first.input_type == "pdf_invoice" %}<p class="small">No photo is kept for PDF invoices.</p>{% endif %}
 {% if items|selectattr("unchecked")|list %}
 <form method="post" action="{{ first.id }}/check" class="problem">{{ ui.token(csrf) }}
