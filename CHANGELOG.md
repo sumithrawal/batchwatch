@@ -2,6 +2,19 @@
 
 Format: one entry per release, newest first. Numbers come from `reports/`; each has its data tag.
 
+## v1.2.0 (unreleased): the phone screen
+
+- New: `/app`, a phone-first screen to sign in, add a purchase (blurry photos ask for a retake), fix misread fields,
+  confirm or reject matches, and read the history (`docs/phone-screen.md`).
+- **Breaking:** the JSON API needs a bearer token (`python -m scripts.users token NAME`), and a decision's `actor` is the
+  token's owner. `GET /health` stays public.
+- Migration 008 adds `users`, `sessions`, `login_failures` and the append-only `purchase_events`. After deploying, make an
+  account: `docker exec -it formlens-api-1 python -m scripts.users add NAME`.
+- Correcting a batch or product checks the lists again at once; a rejected match can reopen, a confirmed one never changes.
+- Uploads are recognised by their first bytes, and stored photos carry no EXIF or GPS.
+- Because every upload is now logged append-only, purchase rows can't be deleted simply (`docs/privacy.md`).
+- Requirements R31-R35 are new. Tests: 475 before, 530 after.
+
 ## v1.1.0 (2026-12-26): BatchWatch only
 
 The API now serves only BatchWatch. The parts of the FormLens era that BatchWatch, the CI gate and the FUNSD

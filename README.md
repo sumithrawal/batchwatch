@@ -114,7 +114,7 @@ a vision model, then a person. On FUNSD:
 - Tesseract alone reads 31.4% of fields correctly.
 
 Details: [docs/DESIGN.md](docs/DESIGN.md), [reports/eval_matrix.md](reports/eval_matrix.md), and
-[docs/validation/](docs/validation/README.md) (30 requirements: R1–R2, R6–R14 and R29–R30 the engine; R3–R5 and R15–R28 BatchWatch). For
+[docs/validation/](docs/validation/README.md) (35 requirements: R1–R2, R6–R14 and R29–R30 the engine; R3–R5, R15–R28 and R31–R35 BatchWatch). For
 purchases, Stage 2 is off and confidences are uncalibrated, so nothing on a purchase is machine-accepted: every
 match goes to a person.
 
@@ -129,7 +129,8 @@ sudo apt-get install -y tesseract-ocr libzbar0t64
 cp .env.example .env                          # keys go here only, never in code or git
 python -m scripts.migrate
 python -m scripts.demo                        # synthetic list + drawn bill -> match -> confirm -> audit trail
-uvicorn app.main:app --reload                 # API docs at http://127.0.0.1:8000/docs
+python -m scripts.users add NAME              # one account per person
+uvicorn app.main:app --reload                 # the screen: http://127.0.0.1:8000/app/  API docs: /docs
 pytest -q && ruff check .
 ```
 
@@ -141,13 +142,15 @@ python -m scripts.fetch_alerts && python -m scripts.load_alerts   # polite, cach
 python -m scripts.run_matcher --direction alerts                  # re-check past purchases against new rows
 ```
 
-API (BatchWatch 1.1.0; these are its only routes):
+The phone screen at `/app/` (sign in, add, fix, review, history): [docs/phone-screen.md](docs/phone-screen.md).
+
+JSON API (BatchWatch 1.2.0; every route but `/health` needs `Authorization: Bearer`, from `python -m scripts.users token NAME`):
 - `GET /health`.
 - `POST /purchases` (a file plus `input_type`: bill | strip | carton | pdf_invoice) returns `read`, `needs_retake`
   or, once a photo-type champion exists, `needs_user_label`. `GET /purchases/{id}` returns one purchase.
 - `GET /matches` returns the review queue (strong + possible; `tier=weak` adds weak).
 - `GET /matches/{id}` returns a match with both rows and its reasons; `GET /matches/{id}/crop` returns the stored,
-  redacted photo; `POST /matches/{id}/decision` takes an actor and a reason.
+  redacted photo; `POST /matches/{id}/decision` takes a reason; the reviewer is the token's owner.
 
 Reviewing matches: [docs/reviewer-guide.md](docs/reviewer-guide.md) for people, and
 [skills/match-review/](skills/match-review/SKILL.md) for an AI agent (it never decides without a person's name and
@@ -167,7 +170,7 @@ python -m scripts.build_eval_matrix --batchwatch                            # re
 python -m scripts.bw_gate                    # the CI gate, locally (synthetic list only)
 ```
 
-CI runs lint, tests (475, with Postgres, Tesseract and no network), and two replay gates: the FormLens smoke eval,
+CI runs lint, tests (530, with Postgres, Tesseract and no network), and two replay gates: the FormLens smoke eval,
 and the BatchWatch gate. The BatchWatch gate fails if recall drops more than 0.05, false alarms rise more than 1.0
 per 100, or silently missed rises more than 0.05.
 
@@ -177,7 +180,8 @@ per 100, or silently missed rises more than 0.05.
 - The blur threshold was set on scanned forms and has not been tuned for phone photos.
 - Alerts without a batch number (51 of 9,537 rows) are never matched.
 - "Strong" means the batch as read equals a listed batch, not that the printed batch does.
-- The reviewer is self-declared: there is no login. Run it on localhost only.
+- There are accounts but no roles, and the screen is reached through code-server, whose login includes a shell: only
+  the owner uses it for now.
 - Redaction is a line-prefix rule. A name printed without a label, or misread, is not caught
   ([docs/privacy.md](docs/privacy.md)).
 - The monthly fetch timer (`deploy/systemd/batchwatch-alerts.timer`) is written but not enabled.

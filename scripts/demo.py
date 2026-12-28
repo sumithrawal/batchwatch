@@ -26,6 +26,7 @@ from fastapi.testclient import TestClient
 from psycopg.rows import dict_row
 
 from app import main as app_main
+from app.auth import User, api_user
 from app.db import database_url, get_conn
 from app.matching import matcher
 from app.purchases import pipeline, store
@@ -86,6 +87,7 @@ def run(conn: psycopg.Connection, out=print) -> dict:
     def conn_dep():
         yield conn
     app_main.app.dependency_overrides[get_conn] = conn_dep
+    app_main.app.dependency_overrides[api_user] = lambda: User(0, "demo reviewer")     # the demo has no accounts
     try:
         api = TestClient(app_main.app)
         queue = api.get("/matches").json()

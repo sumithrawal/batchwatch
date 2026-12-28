@@ -3,6 +3,8 @@ the decision API and the safety text. Synthetic rows only."""
 import hashlib
 from datetime import date
 
+import cv2
+import numpy as np
 import psycopg
 import pytest
 from fastapi.testclient import TestClient
@@ -10,10 +12,12 @@ from psycopg.rows import dict_row
 
 from app import main
 from app.alerts.normalise import batch_norm, product_norm
+from app.auth import User, api_user
 from app.db import get_conn
 from app.matching import api, confusion, matcher
 
 ST = matcher.Settings(method="confusion", max_cost=0.25, product_similar=0.8, product_different=0.2)
+PNG = cv2.imencode(".png", np.zeros((8, 8), np.uint8))[1].tobytes()
 SAFETY = "Don't stop a prescribed medicine on your own; show this to your pharmacist or doctor."
 
 
@@ -183,6 +187,7 @@ def client(fresh_db_url, tmp_path, monkeypatch):
         with psycopg.connect(fresh_db_url, row_factory=dict_row) as c:
             yield c
     main.app.dependency_overrides[get_conn] = conn
+    main.app.dependency_overrides[api_user] = lambda: User(1, "Reviewer A")
     with psycopg.connect(fresh_db_url) as c:
         page = tmp_path / "page.png"
         page.write_bytes(b"\x89PNG fake")
@@ -208,14 +213,17 @@ def test_decision_api_and_audit(client):
     assert one["purchase"]["batch_norm"] == one["alert"]["batch_norm"] == "AB1234"
     assert one["reasons"]["batch"]["state"] == "exact" and SAFETY in one["message"]
     assert c.get(one["crop_url"]).content == b"\x89PNG fake"
-    assert c.post(f"/matches/{mid}/decision", json={"action": "confirm", "reason": " ", "actor": "S"}).status_code == 422
+    assert c.post(f"/matches/{mid}/decision", json={"action": "confirm", "reason": " "}).status_code == 422
     r = c.post(f"/matches/{mid}/decision", json={"action": "confirm", "reason": "batch and maker agree", "actor": "Reviewer A"})
     assert r.status_code == 200
     body = r.json()
     assert body["status"] == "confirmed" and body["message"].endswith(SAFETY) and "spurious" in body["message"]
     assert [e["action"] for e in body["events"]] == ["proposed", "confirmed"]
-    assert c.post(f"/matches/{mid}/decision", json={"action": "confirm", "reason": "again", "actor": "B"}).status_code == 409
-    reopened = c.post(f"/matches/{mid}/decision", json={"action": "reopen", "reason": "wrong strip", "actor": "B"})
+    assert c.post(f"/matches/{mid}/decision", json={"action": "confirm", "reason": "again"}).status_code == 409
+    wrong_name = c.post(f"/matches/{mid}/decision", json={"action": "reopen", "reason": "wrong strip", "actor": "B"})
+    assert wrong_name.status_code == 422 and "Reviewer A" in wrong_name.json()["detail"]     # the login decides who it is
+    main.app.dependency_overrides[api_user] = lambda: User(2, "B")
+    reopened = c.post(f"/matches/{mid}/decision", json={"action": "reopen", "reason": "wrong strip"})
     assert reopened.json()["status"] == "pending"
     with psycopg.connect(url) as conn:
         ev = conn.execute("SELECT actor, action, reason, evidence_snapshot FROM match_events WHERE match_id = %s ORDER BY id",
@@ -247,9 +255,10 @@ def test_new_purchase_upload_runs_the_matcher(fresh_db_url, tmp_path, monkeypatc
                                                        "product_raw": "Examplol 500", "read_path": "ocr",
                                                        "field_confidence": {}, "preprocess_steps": []}])
     main.app.dependency_overrides[get_conn] = conn
+    main.app.dependency_overrides[api_user] = lambda: User(1, "Reviewer A")
     main.app.dependency_overrides[papi.get_reader] = lambda: reader
     try:
-        r = TestClient(main.app).post("/purchases", files={"file": ("s.png", b"x")}, data={"input_type": "strip"})
+        r = TestClient(main.app).post("/purchases", files={"file": ("s.png", PNG)}, data={"input_type": "strip"})
     finally:
         main.app.dependency_overrides.clear()
     assert r.status_code == 200 and r.json()["matching"]["possible"] == 1

@@ -7,7 +7,8 @@ found Not of Standard Quality (NSQ) or spurious. You upload a photo of a bill, s
 invoice. BatchWatch reads the batch number, product and expiry, and compares them with the lists. It checks
 again whenever a new list arrives.
 
-- **Users:** a member of the household, on their own box (localhost). There is no login.
+- **Users:** a member of the household, on their own box, signed in with their own account. For now that is
+  the owner only (`docs/risk.md`, row 11).
 - **Output:** a *possible match* for a person to look at, with the reasons: the batch read against the listed
   batch, how similar the products are, and whether the expiry agrees. Nothing becomes a "confirmed" match
   unless a named person confirms it.
@@ -26,7 +27,7 @@ again whenever a new list arrives.
 - **Not a complete check.** Alerts without a batch number (51 of 9,537 rows) are never matched. Photos the blur
   check rejects are not read (the user is asked to retake them). The lists lag the regulator's findings.
 - **Not for pharmacies, regulators or clinical use**, and not for anyone else's data. It is a private tool. Wider
-  use would need permission from the regulators to reproduce their lists, plus a login and roles.
+  use would need permission from the regulators to reproduce their lists, plus roles and a separate hostname.
 
 ## Before relying on it
 

@@ -16,11 +16,11 @@ Source: `docs/validation/requirements.yaml` (this file is generated from it). *f
 
 ## R3: Every possible match goes to a person
 
-*function*. The matcher only proposes: every new match is pending, with a 'proposed' event. GET /matches lists pending strong and possible matches (weak only on request). A match changes status only by POST /matches/{id}/decision. (Until v1.1.0 this was the engine's field routing rule; that is now R29.)
+*function*. The matcher only proposes: every new match is pending, with a 'proposed' event. GET /matches lists pending strong and possible matches (weak only on request). A match changes status only by POST /matches/{id}/decision or the same action on the phone screen. (Until v1.1.0 this was the engine's field routing rule; that is now R29.)
 
 ## R4: A match is confirmed or rejected only by a named person with a reason
 
-*function*. POST /matches/{id}/decision needs an actor and a reason; blank values are refused (422), and so is a match_events decision row without a reason (database CHECK). Confirming twice is refused (409). The response shows both rows, the reasons and the stored photo, and every message carries the safety sentence. The match-review skill follows the same rule (R15). The actor is self-declared (no login).
+*function*. A decision needs a signed-in person (R31) and a reason; a blank reason is refused (422), and so is a match_events decision row without a reason (database CHECK). Confirming twice is refused (409). The response shows both rows, the reasons and the stored photo, and every message carries the safety sentence. The match-review skill follows the same rule (R15). The actor is the signed-in person; another name is refused.
 
 ## R5: Audit trail for every proposal and decision
 
@@ -118,7 +118,7 @@ Metric / gate: freshness: our delay [real] median 0.31 days, 100% re-checked (n=
 
 ## R24: A person decides, on the record, and is told what not to do
 
-*function*. A decision needs an actor and a reason; every proposal and decision is an append-only match_events row with an evidence snapshot (UPDATE/DELETE blocked); every message carries the sentence "Don't stop a prescribed medicine on your own; show this to your pharmacist or doctor." The actor is self-declared (no login).
+*function*. A decision needs an actor and a reason; every proposal and decision is an append-only match_events row with an evidence snapshot (UPDATE/DELETE blocked); every message carries the sentence "Don't stop a prescribed medicine on your own; show this to your pharmacist or doctor." The actor is the signed-in person; another name is refused.
 
 Metric / gate: none beyond the tests
 
@@ -155,3 +155,23 @@ Metric / gate: matrix rows tagged real: purchase reading, end-to-end, photo-type
 ## R30: Engine benchmark: audit trail for every attempt
 
 *function*. Every stage answer is stored as its own append-only row in extraction_attempts, with value, calibrated confidence, the routing decision at the time, cost, model and error. Invalid rows (confidence outside 0-1, negative cost, unknown stage, missing document, an accepted attempt with no value or with an error) are refused by the database. The final value (view final_fields) is the newest accepted attempt.
+
+## R31: Only signed-in people use the screen and the API
+
+*function*. Every /app page but sign-in needs a session, and every JSON route but GET /health a bearer token. Passwords and tokens are stored hashed; five wrong passwords lock the name for 15 minutes; signing out ends the session.
+
+## R32: Every form carries a CSRF token
+
+*function*. Every POST route of the screen refuses (403) a missing or wrong token and a token of another session, and every form on every page carries one.
+
+## R33: Stored photos carry no metadata and files are what they say
+
+*function*. The file type is read from its first bytes; mismatched, damaged and oversized files are refused with a reason. The stored page has no EXIF, GPS or other metadata.
+
+## R34: A correction is logged and checked against the lists again
+
+*function*. Correcting a field writes an append-only purchase_events row with old and new values and the person, and matches the purchase again in the same transaction. A match from the old batch waits for a person, marked as corrected since; a rejected match reopens only if batch or product changed; a confirmed match is never changed.
+
+## R35: The screen never gives a false all-clear
+
+*function*. "Not found" is shown only when the list check ran for that purchase, and says it doesn't prove the pack is genuine. A failed check, a missing batch and a blurry photo (nothing stored) are each said plainly.

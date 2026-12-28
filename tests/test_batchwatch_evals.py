@@ -217,6 +217,7 @@ def test_blurry_upload_returns_needs_retake_and_stores_nothing(fresh_db_url, tmp
     from psycopg.rows import dict_row
 
     from app import main
+    from app.auth import User, api_user
     from app.db import get_conn
     from app.purchases import pipeline, store
     monkeypatch.setattr(store, "STORE_DIR", tmp_path)
@@ -228,6 +229,7 @@ def test_blurry_upload_returns_needs_retake_and_stores_nothing(fresh_db_url, tmp
         with psycopg.connect(fresh_db_url, row_factory=dict_row) as c:
             yield c
     main.app.dependency_overrides[get_conn] = conn
+    main.app.dependency_overrides[api_user] = lambda: User(1, "Reviewer A")
     try:
         r = TestClient(main.app).post("/purchases", files={"file": ("s.jpg", data)}, data={"input_type": "strip"})
     finally:

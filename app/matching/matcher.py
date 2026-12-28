@@ -246,6 +246,61 @@ def run(conn: psycopg.Connection, direction: str, settings: Settings | None = No
     return {"run_id": run_id, "direction": direction, "watermark_from": wm_from, "watermark": hi, **counts}
 
 
+def rematch(conn: psycopg.Connection, purchase_id: int, *, identity_changed: bool, settings: Settings | None = None) -> dict:
+    """Compare one corrected purchase with every alert, in the caller's transaction (no commit here).
+
+    New pairs are proposed as usual. For a pair that already exists, the evidence has changed under it:
+    - pending: tier, score and reasons are refreshed;
+    - rejected, and the batch or product is now different: back to pending, with a 'reopened' event that says why.
+      WHY: "rejected" was a judgement on the misread text. Keeping it would hide a real match without a word.
+    - confirmed: untouched.
+    Pairs the new text no longer supports stay as they are for a person to close (docs/matching.md).
+    """
+    st = settings or load_settings()
+    set_trgm_threshold(conn)
+    counts = {"purchase_id": purchase_id, "proposed": 0, "refreshed": 0, "reopened": 0}
+    with _cur(conn) as cur:
+        src = cur.execute("SELECT id, batch_norm, product_norm, brand_raw, exp_date FROM purchases WHERE id = %s",
+                          (purchase_id,)).fetchone()
+        # WHY watermark NULL: this run covered one row, so it must not move where the next full run starts.
+        run_id = cur.execute("INSERT INTO matcher_runs (direction, settings) VALUES ('purchases', %s) RETURNING id",
+                             (Jsonb(asdict(st)),)).fetchone()["id"]
+        actor = f"matcher:run {run_id}"
+        for f in features(conn, src, "purchases") if src["batch_norm"] else []:
+            t = tier(f, st)
+            if t is None:
+                continue
+            why = reasons(f, st)
+            args = {"purchase_id": f["purchase_id"], "alert_id": f["alert_id"], "tier": t, "score": score(f, st),
+                    "reasons": Jsonb(why), "run_id": run_id, "actor": actor}
+            if cur.execute(_INSERT, args).fetchone():
+                counts["proposed"] += 1
+                continue
+            old = cur.execute("SELECT id, status, tier, reasons FROM matches WHERE purchase_id = %(purchase_id)s "
+                              "AND alert_id = %(alert_id)s FOR UPDATE", args).fetchone()
+            reopen = old["status"] == "rejected" and identity_changed and t != "weak"
+            if old["status"] != "pending" and not reopen:
+                continue
+            cur.execute("UPDATE matches SET tier = %(tier)s, score = %(score)s, reasons = %(reasons)s, run_id = %(run_id)s, "
+                        "status = 'pending' WHERE id = %(id)s", {**args, "id": old["id"]})
+            if not reopen:
+                counts["refreshed"] += 1
+                continue
+            counts["reopened"] += 1
+            cur.execute(
+                """INSERT INTO match_events (match_id, actor, action, reason, evidence_snapshot)
+                   SELECT m.id, %s, 'reopened', %s,
+                          jsonb_build_object('purchase', to_jsonb(p), 'alert', to_jsonb(a), 'stored_image', p.stored_image,
+                                             'match', jsonb_build_object('tier', m.tier, 'score', m.score, 'reasons', m.reasons,
+                                                                         'status_before', 'rejected'))
+                   FROM matches m JOIN purchases p ON p.id = m.purchase_id JOIN quality_alerts a ON a.id = m.alert_id
+                   WHERE m.id = %s""",
+                (actor, f"The purchase was corrected after this was rejected (batch then: {old['reasons']['batch']['purchase']}, "
+                        f"now: {f['purchase_batch']}).", old["id"]))
+        cur.execute("UPDATE matcher_runs SET counts = %s, finished_at = now() WHERE id = %s", (Jsonb(counts), run_id))
+    return counts
+
+
 def summary_line(r: dict[str, Any]) -> str:
     return json.dumps({k: r[k] for k in ("direction", "watermark_from", "watermark", "source_rows", "proposed",
                                          "already", *TIERS)})

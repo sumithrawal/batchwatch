@@ -28,8 +28,8 @@ Each item says what it affects and where the evidence is.
 
 ## Not built or not measured
 
-- **No authentication or roles.** The API trusts the `reviewer` name it is given. Anyone who can
-  reach the API can record a review. Run it on localhost or behind an authenticating proxy only.
+- **No roles.** Since v1.2.0 every person signs in and decisions carry their name, but every account can do
+  everything. The screen is reached through code-server, so only the owner uses it (`docs/risk.md`, row 11).
 - **No electronic signatures, retention policy or backup** for the audit trail. Append-only is
   enforced by how the code writes, not by database permissions on `extraction_attempts`.
 - **The agent skill was tested once, by hand.** A fresh agent with only the skill, its examples

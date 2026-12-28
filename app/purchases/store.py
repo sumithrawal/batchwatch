@@ -12,6 +12,7 @@ from psycopg.types.json import Jsonb
 # WHY: one normaliser for both tables. tests/test_purchases_store.py checks these are the same objects.
 from app.alerts.normalise import batch_norm, parse_month, product_norm
 
+from .filetype import strip_png
 from .pipeline import PurchaseRead
 
 STORE_DIR = Path("uploads/purchases")   # redacted pages only; uploads/ is git-ignored
@@ -33,13 +34,14 @@ def renormalise(row: dict[str, Any]) -> dict[str, Any]:
     return out
 
 
-def save(conn: psycopg.Connection, read: PurchaseRead, store_dir: Path = STORE_DIR) -> list[int]:
+def save(conn: psycopg.Connection, read: PurchaseRead, store_dir: Path | None = None) -> list[int]:
     """Insert all rows of one upload; re-uploading the same file returns the existing ids."""
     stored = None
     if read.redacted_png is not None:
+        store_dir = store_dir or STORE_DIR       # looked up here, not in the signature, so tests can point it elsewhere
         store_dir.mkdir(parents=True, exist_ok=True)
         stored = store_dir / f"{read.photo_sha256}.png"
-        stored.write_bytes(read.redacted_png)
+        stored.write_bytes(strip_png(read.redacted_png))     # no EXIF, no GPS, no text chunks
     ids = []
     for r in read.rows:
         row = renormalise({**r, "photo_sha256": read.photo_sha256, "cost_inr": read.cost_inr if r["line_no"] == 1 else 0,

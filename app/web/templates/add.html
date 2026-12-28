@@ -1,0 +1,32 @@
+{% extends "base.html" %}{% import "parts.html" as ui %}{% set here = "add" %}
+{% block title %}{{ "Take it again" if retake else "Add a purchase" }}{% endblock %}
+{% block script %}{{ ui.htmx(root) }}{% endblock %}
+{% block main %}
+{% if retake %}
+<h1 tabindex="-1" autofocus>Take it again</h1>
+<div class="problem" role="alert">
+  <p>{{ retake.advice or "The photo could not be read. Take it again." }}</p>
+  <p>Nothing was saved, and this medicine has not been checked.</p>
+</div>
+{% else %}
+<h1>Add a purchase</h1>
+{% if error %}<p class="problem" role="alert" id="why" tabindex="-1" autofocus>{{ error }}</p>{% endif %}
+{% endif %}
+<form method="post" action="add" enctype="multipart/form-data" class="lines"
+      hx-post="add" hx-encoding="multipart/form-data" hx-target="#main" hx-select="#main" hx-swap="outerHTML show:window:top" hx-disabled-elt="find button">
+  {{ ui.token(csrf) }}
+  <fieldset>
+    <legend>What does it show?</legend>
+    <div class="picks">
+    {% for value, name in kinds.items() %}
+      <label><input type="radio" name="input_type" value="{{ value }}" required{% if value == (kind or "strip") %} checked{% endif %}> <span>{{ name }}</span></label>
+    {% endfor %}
+    </div>
+  </fieldset>
+  <label for="file">Photo or PDF</label>
+  <input id="file" type="file" name="file" accept="image/jpeg,image/png,image/webp,application/pdf" required aria-describedby="tips">
+  <p class="small" id="tips">Fill the frame with the printed batch and expiry. Hold steady, and avoid glare on foil.</p>
+  <button class="main"><span class="idle">{{ "Read the new photo" if retake else "Read the photo" }}</span><span class="busy">Reading the photo…</span></button>
+</form>
+<p class="small">On a bill, lines that name the patient or doctor are blacked out before the page is saved. The original photo and its location data are not kept.</p>
+{% endblock %}

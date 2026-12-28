@@ -149,6 +149,7 @@ def _post(fresh_db_url, data, input_type, route=None):
     from psycopg.rows import dict_row
 
     from app import main
+    from app.auth import User, api_user
     from app.db import get_conn
     from app.purchases import api
 
@@ -156,6 +157,7 @@ def _post(fresh_db_url, data, input_type, route=None):
         with psycopg.connect(fresh_db_url, row_factory=dict_row) as c:
             yield c
     main.app.dependency_overrides[get_conn] = conn
+    main.app.dependency_overrides[api_user] = lambda: User(1, "Reviewer A")
     if route:
         main.app.dependency_overrides[api.get_photo_router] = lambda: route
     try:

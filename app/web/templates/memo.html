@@ -1,0 +1,45 @@
+{% extends "base.html" %}{% import "parts.html" as ui %}{% set here = "" %}
+{% block title %}Memo {{ first.id }}{% endblock %}
+{% block main %}
+<p class="top"><span>No. <b class="serial">{{ "%05d"|format(first.id) }}</b></span> <span>{{ kinds[first.input_type] }}, added {{ first.created_at|when }}</span></p>
+<h1>{{ "Check what was read" if new else "Purchase memo" }}</h1>
+{% if errors %}<p class="problem" role="alert">Nothing is saved yet. Fix the marked fields, then save again.</p>
+{% elif saved %}<p class="done" role="status">Saved. The lists were checked again for anything you changed.</p>
+{% elif new %}<p>Compare each line with the pack. The batch number matters most.</p>{% endif %}
+{% if first.pharmacy_name or first.invoice_no %}<p class="small">{{ first.pharmacy_name or "" }}{% if first.invoice_no %}, bill {{ first.invoice_no }}{% endif %}{% if first.purchase_date %}, {{ first.purchase_date.strftime("%d %b %Y") }}{% endif %}</p>{% endif %}
+{% if first.stored_image %}
+<a class="photo" href="{{ first.id }}/photo"><img src="{{ first.id }}/photo?small=1" alt="The saved photo of this purchase" width="560" height="280"><span>Open the full photo</span></a>
+{% else %}<p class="small">No photo is kept for PDF invoices.</p>{% endif %}
+{% if items|selectattr("unchecked")|list %}
+<form method="post" action="{{ first.id }}/check" class="problem">{{ ui.token(csrf) }}
+  <p>This purchase has not been compared with the alert lists yet.</p><button class="main">Check the lists now</button></form>
+{% endif %}
+<form method="post" action="{{ first.id }}" class="lines" novalidate>
+  {{ ui.token(csrf) }}
+  {% for it in items %}
+  <section class="item" aria-labelledby="i{{ it.row.id }}">
+    <h2 id="i{{ it.row.id }}">{% if items|length > 1 %}Item {{ loop.index }} of {{ items|length }}{% else %}Medicine details{% endif %}</h2>
+    {% if not lists.n %}<p class="problem">No alert lists are loaded, so nothing can be checked.</p>
+    {% elif not it.row.batch_norm %}<p class="problem">Without a batch number this can't be checked. Type it from the pack.</p>
+    {% elif it.unchecked %}<p class="problem">Not checked against the lists yet.</p>
+    {% elif it.open %}{% for m in it.open %}<p class="flag"><a href="../review/{{ m.id }}">Compare with listed batch <span class="batch">{{ m.listed }}</span></a></p>{% endfor %}
+    {% elif it.confirmed %}<p class="flag"><a href="../review/{{ it.confirmed[0].id }}">See the confirmed match</a></p>
+    {% else %}<p class="result">Not found on the lists loaded so far{% if lists.month %} (up to {{ lists.month.strftime("%b %Y") }}){% endif %}. That doesn't prove the pack is genuine.</p>{% endif %}
+    {% for m in it.weak %}<p class="small"><a href="../review/{{ m.id }}">The same batch number is listed for a different medicine</a></p>{% endfor %}
+    <div class="fields">
+    {% for f in it.fields %}
+      <div class="f {{ f.key }}{% if f.error %} bad{% elif f.note %} unsure{% endif %}">
+        <label for="{{ f.name }}">{{ f.label }}</label>
+        <input id="{{ f.name }}" name="{{ f.name }}" value="{{ f.value }}" autocomplete="off" maxlength="200"
+          {%- if f.key == "batch" %} autocapitalize="characters" spellcheck="false" class="batch"{% endif %}
+          {%- if f.key in ("qty", "mrp") %} inputmode="decimal"{% endif %}
+          {%- if f.error %} aria-invalid="true"{% endif %}{% if f.error or f.note %} aria-describedby="{{ f.name }}_n"{% endif %}>
+        {% if f.error or f.note %}<small id="{{ f.name }}_n">{{ f.error or f.note }}</small>{% endif %}
+      </div>
+    {% endfor %}
+    </div>
+  </section>
+  {% endfor %}
+  <button class="main">Save and check the lists</button>
+</form>
+{% endblock %}

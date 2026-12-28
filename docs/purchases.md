@@ -7,7 +7,8 @@ possible match goes to a person: nothing in this phase decides that a medicine i
 ```
 POST /purchases  (file + input_type = bill | strip | carton | pdf_invoice)   GET /purchases/{id}
 ```
-Both are localhost-only and need no login, like the rest of the app. For now the input type comes from the upload; Phase 9b adds a classifier.
+Both are localhost-only and need a bearer token (`python -m scripts.users token NAME`). The phone screen does the same
+through `/app/add` and lets a person correct the fields (`docs/phone-screen.md`). For now the input type comes from the upload; Phase 9b adds a classifier.
 
 ## 1. The pipeline (`app/purchases/pipeline.py`)
 
