@@ -28,6 +28,9 @@ Work through these steps in order. Don't write code before the user says "go".
 - From landing-page-design take the aesthetic process only (Vibe Discovery, vibe spec, freshness check).
   Skip its marketing copy: conversion, objections, social proof, sales CTAs. Its vibe questions count towards the 5.
 - No default template look.
+- Check it in a real browser with `.claude/skills/webapp-testing`: screenshots at phone and desktop width.
+- When available, also use these plugin skills: `design:ux-copy` for labels and errors, `design:design-critique` on the
+  screenshots, `agent-skills:accessibility-engineering` for WCAG 2.2 AA. Skip any that isn't installed and say so.
 - Budget: HTMX is the only JavaScript, CSS under 15 KB, whole page under 100 KB. Measure and report both sizes.
 - Where a design skill disagrees with this file, this file wins.
 
