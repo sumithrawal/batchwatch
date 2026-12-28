@@ -78,7 +78,8 @@ a person. Design and source research: `docs/alerts.md`.
   `app/purchases/` (QR first via `qr.py`, never fetch a QR URL; Stage 0 photo steps in `app/cascade/preprocess.py`
   switched in `cascade.yaml` `purchases:`; bills redacted before storing or Stage 2). Batch/product/date normalisation
   for purchases also comes only from `app/alerts/normalise.py`. API `POST /purchases`, `GET /purchases/{id}`.
-  Stage 2 for purchases is off (`vision_model: null`); confidences are uncalibrated, so nothing is machine-accepted.
+  Stage 2 for strips/cartons (`app/purchases/stage2.py`, `cascade.yaml` `purchases.stage2`) is off (`enabled: false`): paid, sends the photo out;
+  batch missing/low only, cap per photo, trial `python -m scripts.run_stage2 PHOTO --plan`. Confidences are uncalibrated, so nothing is machine-accepted.
   Real photos `data/photos/{bill,strip,carton,other,pdf}/<type>_<item>_<nn>_<shot>.jpg` (folder = input type,
   other/ skipped, `_original/` + `_unclear/` never read, `manifest.csv` gives source/tag, `groups.csv` from the names; `app/purchases/photos.py`) + labels `data/labels/` stay on the box (git-ignored); label with
   `python -m scripts.label_purchases`, eval `python -m scripts.run_purchase_eval [--synthetic] [--templates]`

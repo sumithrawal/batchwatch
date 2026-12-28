@@ -23,7 +23,7 @@ is a description of the design, not a legal opinion.
 
 - **Redaction:** on bills, lines above the items table that start with "Patient", "Customer", "Name of patient",
   "Dr.", "Doctor", "Prescribed by", "Ref. by" or "Consultant" are blacked out. That happens before the page is
-  stored and before any model could see it. Stage 2 (the paid vision model) is off for purchases.
+  stored and before any model could see it. Stage 2 (the paid vision model) is off by default and is never asked about bills.
 - **Strips and cartons** (since v1.4.0): every photo is searched for name lines, twice: with the pack's own clean-up steps and
   with a bill's. If a line names a patient or doctor, or the photo has a bill's items table, the colour photo is not kept,
   only the grey page with those lines blacked out. So a bill added as a "strip" gets a bill's redaction. Makers such as
@@ -32,7 +32,13 @@ is a description of the design, not a legal opinion.
   name, a stamp, or a label line that OCR misread is not caught. Lines inside the items table are not redacted,
   because "Dr." there is usually a maker ("Dr. Reddy's"). Look at the stored pages of your first real bills.
   The risk is in `docs/risk.md` (name leak).
-- **Nothing leaves the box.** No API calls are made for purchases (Stage 2 off, ₹0). QR URLs are stored, never
+- **Nothing leaves the box while Stage 2 is off**, which is the default (`purchases.stage2.enabled: false`, ₹0). When it is on,
+  the colour photo of a strip or carton whose batch is missing or hard to read is sent to the model's provider (now Meta).
+  Location and other metadata are removed first. A photo with a readable name line, or of a bill, is never sent. A name that
+  OCR can't read (handwritten, or on a turned sticker) would be sent. The photo also shows which medicine it is.
+  Meta says that API content is not used to train its models, but it does keep it unless the account has Zero Data Retention
+  (dev.meta.ai/docs/pricing-rate-limits, dev.meta.ai/legal/commitments, read 2026-12-28). Deleting a purchase here doesn't
+  delete Meta's copy. QR URLs are stored, never
   fetched. The API listens on 127.0.0.1 only. Photos, labels, uploads, lists and the MLflow store are git-ignored.
   The real-photo manifest of the photo-type eval (`reports/photo_type/manifest_real.csv`) is git-ignored too.
 

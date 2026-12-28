@@ -23,7 +23,7 @@ through `/app/add` and lets a person correct the fields (`docs/phone-screen.md`)
 | redact patient / doctor lines | yes | yes | yes | not stored |
 | Stage A pharmacy template | yes (zones off) | | | |
 | Stage 1 OCR + rules | header + items table | label panel | label panel | `find_tables` |
-| Stage 2 vision | only if `purchases.vision_model` is set (off) | same | same | scanned pages only |
+| Stage 2 vision (off by default) | no | batch missing or hard to read | same as strip | no |
 
 Every step that ran is listed in `purchases.preprocess_steps` (for example `["qr: url (opencv)", "clean",
 "deskew 0.50", "clahe"]`), so a bad read can be traced to what was done to the photo. Each Stage 0 step is
@@ -135,7 +135,7 @@ linking to:
 - **Label:** `python -m scripts.label_purchases`. It writes a preview to `data/labels/preview.png` (open it in code-server),
   asks for each field with no suggestions, and appends one JSON line per photo.
 - **Run:** `python -m scripts.run_purchase_eval`. Add `--templates` for the pharmacy hit rate. Use `--synthetic` to run on
-  generated data. Stage 2 runs only with `--vision MODEL --max-inr N`.
+  generated data. Stage 2 runs only with `--vision MODEL --max-inr N`, on strips and cartons.
 - **Output:** per input type and per field (exact batch, expiry month, product, mfg, MRP, qty, bill header), the read_path
   mix, ₹ per purchase and latency p50 / p90. Logged to MLflow experiment `batchwatch-purchases`; reports go in
   `reports/purchases/` (git-ignored).
@@ -190,7 +190,24 @@ usable here: for the second strip, whose main text is upside down, it said "no t
 
 Next, once there are at least 20 labelled strips: a step that finds the panel, chosen on some strips and tested on others.
 
-## 7. Tests (synthetic fixtures only; CI needs no real photos)
+## 7. Stage 2 for strips and cartons
+
+A vision model reads what OCR couldn't, but only when the batch is missing or read below 0.80. That is the same mark the screen
+uses for "hard to read"; it is uncalibrated and was not tuned on photos. Settings: `cascade.yaml` `purchases.stage2`.
+
+- **Off by default** (`enabled: false`). It is a paid call and sends the photo away (`docs/privacy.md`).
+- **One call per photo** for every missing or hard-to-read field, on the full-resolution colour photo. No repeat after a network
+  error, because the first request may already have been billed.
+- **Cost cap per photo** (`max_inr_per_photo`, ₹0.50). Before a request, its highest cost (all 8,000 allowed output tokens plus
+  a high guess for the image) must fit in what is left. If it doesn't fit, nothing is sent and the person types the batch.
+- **Cost log:** `purchases.cost_inr`, plus a line in `preprocess_steps` with the reason, model, tokens and rupees. The line
+  never holds what was read. A request that failed on the network is logged as ₹0 with its error, though it may be billed.
+- **The answer is a proposal.** The screen says that the AI model read the batch, and doesn't show "not found" for it until a
+  person has saved the page.
+
+Try it on named photos: `python -m scripts.run_stage2 PHOTO --plan` (no call), then with `--max-inr N` (paid).
+
+## 8. Tests (synthetic fixtures only; CI needs no real photos)
 
 - `tests/test_purchases_qr.py`: payload shapes, GS1 dates, generated QR codes with fields and with a URL, the pyzbar
   fallback, the never-fetch check (sockets disabled), and that QR fields win.
