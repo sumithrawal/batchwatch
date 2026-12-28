@@ -171,7 +171,7 @@ python -m scripts.build_eval_matrix --batchwatch                            # re
 python -m scripts.bw_gate                    # the CI gate, locally (synthetic list only)
 ```
 
-CI runs lint, tests (567, with Postgres, Tesseract and no network), and two replay gates: the FormLens smoke eval,
+CI runs lint, tests (576, with Postgres, Tesseract and no network), and two replay gates: the FormLens smoke eval,
 and the BatchWatch gate. The BatchWatch gate fails if recall drops more than 0.05, false alarms rise more than 1.0
 per 100, or silently missed rises more than 0.05.
 

@@ -534,6 +534,7 @@ requirements:
     kind: function
     tests:
       - tests/test_upload_files.py::test_plain_photo_keeps_colour_and_direction_and_drops_every_note
+      - tests/test_upload_files.py::test_a_turned_phone_photo_is_stored_and_read_upright
       - tests/test_purchases_store.py::test_strip_keeps_the_colour_photo_and_a_bill_never_does
       - tests/test_purchases_store.py::test_a_bill_first_added_as_a_strip_loses_its_colour_photo_when_added_as_a_bill
       - tests/test_purchases_read.py::test_a_bill_added_as_a_pack_is_redacted_like_a_bill
