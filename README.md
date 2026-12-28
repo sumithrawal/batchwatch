@@ -144,7 +144,7 @@ python -m scripts.run_matcher --direction alerts                  # re-check pas
 
 The phone screen at `/app/` (sign in, add, fix, review, history): [docs/phone-screen.md](docs/phone-screen.md).
 
-JSON API (BatchWatch 1.2.0; every route but `/health` needs `Authorization: Bearer`, from `python -m scripts.users token NAME`):
+JSON API (BatchWatch 1.3.0; every route but `/health` needs `Authorization: Bearer`, from `python -m scripts.users token NAME`):
 - `GET /health`.
 - `POST /purchases` (a file plus `input_type`: bill | strip | carton | pdf_invoice) returns `read`, `needs_retake`
   or, once a photo-type champion exists, `needs_user_label`. `GET /purchases/{id}` returns one purchase (`410` once
