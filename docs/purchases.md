@@ -20,7 +20,7 @@ through `/app/add` and lets a person correct the fields (`docs/phone-screen.md`)
 | deskew | yes | | yes | |
 | highlight masking (glare) | | yes | | |
 | CLAHE | | yes | yes | |
-| redact patient / doctor lines | yes | | | not stored |
+| redact patient / doctor lines | yes | yes | yes | not stored |
 | Stage A pharmacy template | yes (zones off) | | | |
 | Stage 1 OCR + rules | header + items table | label panel | label panel | `find_tables` |
 | Stage 2 vision | only if `purchases.vision_model` is set (off) | same | same | scanned pages only |
@@ -117,6 +117,8 @@ linking to:
   - Only above the items table, because "Dr." inside the table is usually a maker ("Dr. Reddy's").
   - Limit: it is a line-prefix rule on OCR text. A name printed without a label, or misread by OCR, is not caught.
     Check the stored pages of your first real bills.
+- **Every photo type is redacted** (v1.4.0): packs are also read with the bill steps; a name or an items table means the page
+  is kept as for a bill, without the colour photo (`_redact_pack` in `app/purchases/pipeline.py`).
 - **What is stored.** Bills: only the redacted, preprocessed page, `uploads/purchases/<sha256>.png`. Strips and cartons: the
   photo in colour, re-drawn without metadata, `<sha256>.jpg` (both git-ignored). The original upload bytes are not kept. PDFs are not stored at all, because their text layer would still contain the names.
 - **Re-uploads.** The same file uploaded twice returns the same rows (`UNIQUE (photo_sha256, line_no)`).

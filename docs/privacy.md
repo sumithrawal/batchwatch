@@ -12,7 +12,7 @@ is a description of the design, not a legal opinion.
 | patient, customer or doctor name | **no**: there is no column for it (a test fails if one is added) | – | not needed to match a batch |
 | product, brand, batch, mfg and expiry dates, MRP, quantity, pharmacy name and licence, invoice number, bill date, QR payload | yes | `purchases` (Postgres on 127.0.0.1) | needed to match and to show the reviewer |
 | the original file, as uploaded | no | – | a bill can contain names, and any photo can carry its location |
-| a strip or carton photo, in colour | yes, re-drawn without metadata, at most 4096 px | `uploads/purchases/<sha256>.jpg` (git-ignored) | the reviewer reads the batch on it |
+| a strip or carton photo, in colour | yes, unless it names a person or looks like a bill (then as a bill); re-drawn without metadata, at most 4096 px | `uploads/purchases/<sha256>.jpg` (git-ignored) | the reviewer reads the batch on it |
 | a bill photo | only its grey page, with name lines blacked out | `uploads/purchases/<sha256>.png` (git-ignored) | the reviewer compares it with the listed batch |
 | PDF invoices | rows only, no file | – | a PDF's text layer would still hold the names |
 | matches and decisions | yes, append-only | `matches`, `match_events` | the record of who decided what, and why |
@@ -24,9 +24,10 @@ is a description of the design, not a legal opinion.
 - **Redaction:** on bills, lines above the items table that start with "Patient", "Customer", "Name of patient",
   "Dr.", "Doctor", "Prescribed by", "Ref. by" or "Consultant" are blacked out. That happens before the page is
   stored and before any model could see it. Stage 2 (the paid vision model) is off for purchases.
-- **Strips and cartons are not redacted.** They are kept in colour as photographed (since v1.4.0), so a pharmacy sticker
-  with a name, or a bill added as a "strip" by mistake, stays readable. Add that photo again as a bill and the colour copy
-  is replaced by the blacked-out page, or delete the purchase.
+- **Strips and cartons** (since v1.4.0): every photo is searched for name lines, twice: with the pack's own clean-up steps and
+  with a bill's. If a line names a patient or doctor, or the photo has a bill's items table, the colour photo is not kept,
+  only the grey page with those lines blacked out. So a bill added as a "strip" gets a bill's redaction. Makers such as
+  "Dr. Reddy's" are not taken for doctors. A name on a sideways or upside-down sticker is part of the known gap below.
 - **The known gap:** redaction is a line-prefix rule on OCR text. A name printed without a label, a handwritten
   name, a stamp, or a label line that OCR misread is not caught. Lines inside the items table are not redacted,
   because "Dr." there is usually a maker ("Dr. Reddy's"). Look at the stored pages of your first real bills.
