@@ -35,7 +35,8 @@ recorded under the token owner's name, so only record decisions of that person.
 
 `GET /matches` lists `pending` matches, strong and possible only, best first. `weak` (the batch is listed,
 but for a clearly different product) appears only with `?tier=weak`. Other statuses: `?status=confirmed`
-or `?status=rejected`. Example: `examples/queue.json`.
+or `?status=rejected`. `purchase_deleted` means the person had the purchase deleted: its details and `alert` are gone,
+and no decision is possible. Never try to reconstruct them. Example: `examples/queue.json`.
 
 ## 2. One match: show both rows
 

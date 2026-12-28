@@ -59,7 +59,9 @@ def _j(v: Any) -> Any:
     return str(v) if v.__class__.__name__ == "UUID" else v
 
 
-def message(status: str, alert: dict[str, Any]) -> str:
+def message(status: str, alert: dict[str, Any] | None) -> str:
+    if status == "purchase_deleted":
+        return "Purchase deleted: its details, its photo and what it was matched with were removed on request."
     what = "spurious (fake) medicine" if alert["kind"] == "spurious" else "Not of Standard Quality"
     when = f" ({alert['alert_month']:%b %Y})" if alert.get("alert_month") else ""
     if status == "confirmed":
@@ -103,7 +105,8 @@ def _view(conn: psycopg.Connection, m: dict[str, Any]) -> dict[str, Any]:
 
 
 @router.get("")
-def list_matches(status: Literal["pending", "confirmed", "rejected"] = "pending", limit: int = Query(50, ge=1, le=500),
+def list_matches(status: Literal["pending", "confirmed", "rejected", "purchase_deleted"] = "pending",
+                 limit: int = Query(50, ge=1, le=500),
                  tier: list[Literal["strong", "possible", "weak"]] | None = Query(None),
                  conn: psycopg.Connection = Depends(get_conn)):
     """Default queue: strong and possible only. Weak (the batch is listed for a clearly different product)
@@ -116,7 +119,7 @@ def list_matches(status: Literal["pending", "confirmed", "rejected"] = "pending"
             f"""SELECT m.id, m.tier, m.score, m.status, m.created_at, p.product_raw AS purchase_product,
                        p.batch_raw AS purchase_batch, a.product_raw AS alert_product, a.batch_raw AS alert_batch,
                        a.kind, a.source, a.alert_month
-                FROM matches m JOIN purchases p ON p.id = m.purchase_id JOIN quality_alerts a ON a.id = m.alert_id
+                FROM matches m JOIN purchases p ON p.id = m.purchase_id LEFT JOIN quality_alerts a ON a.id = m.alert_id
                 WHERE m.status = %s AND m.tier = ANY(%s) ORDER BY {tier_order}, m.score DESC, m.id LIMIT %s""",  # noqa: S608
             (status, tiers, limit)).fetchall()
     return {"status": status, "tiers": tiers, "count": len(rows), "matches": _j(rows)}

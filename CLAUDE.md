@@ -116,5 +116,8 @@ a person. Design and source research: `docs/alerts.md`.
   route takes `Depends(posted)` (session + CSRF); the JSON API takes bearer tokens only; `GET /health` stays public.
   Corrections go through `app/purchases/fix.py` + `matcher.rematch`. Never show "not found" unless the check ran.
   Budget: CSS < 15 KB, page < 100 KB, HTMX the only JavaScript. Owner-only for now (`docs/risk.md` row 11).
+- Deleting a purchase (`app/purchases/delete.py`, migration 009, `docs/privacy.md`): blanks the row, matches and both logs, keeps
+  an append-only tombstone. A new column or table that copies purchase content must be blanked there too
+  (`test_deleting_leaves_no_content_anywhere`, `test_deleted_row_keeps_only_its_number_and_time`).
 - Stage 0 rejection is never silent: `POST /purchases` returns `status: needs_retake` (blur score + advice) and stores
   nothing. `GET /matches` lists strong + possible by default (weak needs `tier=weak`). Risk notes: `docs/risk.md`.

@@ -175,3 +175,7 @@ Metric / gate: matrix rows tagged real: purchase reading, end-to-end, photo-type
 ## R35: The screen never gives a false all-clear
 
 *function*. "Not found" is shown only when the list check ran for that purchase, and says it doesn't prove the pack is genuine. A failed check, a missing batch and a blurry photo (nothing stored) are each said plainly.
+
+## R36: A purchase can be deleted on request, leaving only a tombstone
+
+*function*. Deleting removes the fields, the stored photo and every copy in matches and logs, in one transaction. Linked matches become purchase_deleted and leave the queue. An append-only tombstone keeps the number, who, when and a reason from a fixed list. It needs a signed-in person, a reason, and a button that names the action.

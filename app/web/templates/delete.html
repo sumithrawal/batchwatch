@@ -1,0 +1,19 @@
+{% extends "base.html" %}{% import "parts.html" as ui %}{% set here = "" %}
+{% block title %}Delete memo {{ first.id }}{% endblock %}
+{% block main %}
+<p class="top"><span>No. <b class="serial">{{ "%05d"|format(first.id) }}</b></span> <a href="../{{ first.id }}">Back to the purchase memo</a></p>
+<h1>Delete this purchase?</h1>
+{% if error %}<p class="problem" role="alert">{{ error }}</p>{% endif %}
+<ul class="log">{% for r in rows %}<li>{{ r.product_raw or "Medicine not read" }} <span class="batch">{{ r.batch_raw or "" }}</span></li>{% endfor %}</ul>
+<p>This removes {{ "these " ~ rows|length ~ " medicines, their" if rows|length > 1 else "this medicine, its" }} photo and every detail copied into the records. It can't be undone.</p>
+<p>BatchWatch will no longer compare {{ "them" if rows|length > 1 else "it" }} with new lists.{% if confirmed %} <strong>This purchase has a confirmed match with an alert list.</strong> Keep the pack and the bill. {{ safety }}{% endif %}</p>
+<p>The records keep its number, your name, the time and the reason below.</p>
+<form method="post" action="delete" class="lines">
+  {{ ui.token(csrf) }}
+  <fieldset><legend>Why?</legend>
+  {% for value, text in reasons.items() %}<label class="pick"><input type="radio" name="reason" value="{{ value }}" required> <span>{{ text }}</span></label>{% endfor %}
+  </fieldset>
+  <button class="main danger">Delete this purchase</button>
+</form>
+<p><a class="main reject" href="../{{ first.id }}">Keep it</a></p>
+{% endblock %}

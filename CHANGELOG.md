@@ -2,7 +2,14 @@
 
 Format: one entry per release, newest first. Numbers come from `reports/`; each has its data tag.
 
-## v1.2.0 (unreleased): the phone screen
+## v1.3.0 (2026-12-28): delete a purchase
+
+- Delete a purchase on request, from its page: fields, photo and every copy in the logs are removed, its matches become
+  `purchase_deleted`, and an append-only tombstone keeps the number, who, when and why (migration 009, `docs/privacy.md`).
+- `GET /purchases/{id}` answers `410` for a deleted purchase; `GET /matches?status=purchase_deleted` lists its matches.
+- Requirement R36 is new. Tests: 530 before, 543 after.
+
+## v1.2.0 (2026-12-28): the phone screen
 
 - New: `/app`, a phone-first screen to sign in, add a purchase (blurry photos ask for a retake), fix misread fields,
   confirm or reject matches, and read the history (`docs/phone-screen.md`).
@@ -12,7 +19,7 @@ Format: one entry per release, newest first. Numbers come from `reports/`; each 
   account: `docker exec -it formlens-api-1 python -m scripts.users add NAME`.
 - Correcting a batch or product checks the lists again at once; a rejected match can reopen, a confirmed one never changes.
 - Uploads are recognised by their first bytes, and stored photos carry no EXIF or GPS.
-- Because every upload is now logged append-only, purchase rows can't be deleted simply (`docs/privacy.md`).
+- Because every upload is now logged append-only, purchase rows can't be deleted simply (solved in v1.3.0).
 - Requirements R31-R35 are new. Tests: 475 before, 530 after.
 
 ## v1.1.0 (2026-12-26): BatchWatch only

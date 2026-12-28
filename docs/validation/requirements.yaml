@@ -1,4 +1,4 @@
-# FormLens engine (R1-R2, R6-R14, R29-R30) and BatchWatch (R3-R5, R15-R28, R31-R35; R3-R5, R13 and R15 re-pointed in v1.1.0) requirements: the single source for docs/validation/requirements.md and traceability.md.
+# FormLens engine (R1-R2, R6-R14, R29-R30) and BatchWatch (R3-R5, R15-R28, R31-R36; R3-R5, R13 and R15 re-pointed in v1.1.0) requirements: the single source for docs/validation/requirements.md and traceability.md.
 # Regenerate both with: python -m scripts.build_validation_docs --junit <pytest junit xml>
 # Validation-style documentation, not a GAMP 5 / Part 11 compliance claim.
 #
@@ -505,3 +505,22 @@ requirements:
       - tests/test_web.py::test_blurry_photo_asks_for_a_retake_and_stores_nothing
       - tests/test_web.py::test_exact_matches_name_the_characters_to_check_on_the_pack
     evidence: [app/web/templates/memo.html]
+
+  - id: R36
+    title: A purchase can be deleted on request, leaving only a tombstone
+    text: >-
+      Deleting removes the fields, the stored photo and every copy in matches and logs, in one transaction. Linked
+      matches become purchase_deleted and leave the queue. An append-only tombstone keeps the number, who, when and a
+      reason from a fixed list. It needs a signed-in person, a reason, and a button that names the action.
+    kind: function
+    tests:
+      - tests/test_purchase_delete.py::test_deleting_leaves_no_content_anywhere
+      - tests/test_purchase_delete.py::test_deleted_row_keeps_only_its_number_and_time
+      - tests/test_purchase_delete.py::test_every_medicine_on_the_photo_goes_and_other_purchases_stay
+      - tests/test_purchase_delete.py::test_tombstone_is_append_only_and_has_no_free_text
+      - tests/test_purchase_delete.py::test_logs_can_only_be_blanked_and_only_after_a_deletion
+      - tests/test_purchase_delete.py::test_a_photo_that_cannot_be_removed_stops_the_deletion
+      - tests/test_purchase_delete.py::test_a_running_matcher_cannot_bring_a_deleted_purchase_back
+      - tests/test_purchase_delete.py::test_delete_page_names_the_action_and_needs_a_reason
+      - tests/test_purchase_delete.py::test_deleted_purchase_leaves_the_queue_and_its_pages_say_so
+    evidence: [app/purchases/delete.py, db/migrations/009_purchase_deletions.sql, docs/privacy.md]
