@@ -83,6 +83,10 @@ def stored_page(path: str | None) -> Path:
     return p
 
 
+def send_page(path: Path) -> FileResponse:
+    return FileResponse(path, media_type="image/jpeg" if path.suffix == ".jpg" else "image/png")
+
+
 def _load(conn: psycopg.Connection, match_id: int, lock: bool = False) -> dict[str, Any]:
     with conn.cursor(row_factory=dict_row) as cur:
         m = cur.execute("SELECT * FROM matches WHERE id = %s" + (" FOR UPDATE" if lock else ""), (match_id,)).fetchone()
@@ -132,8 +136,8 @@ def get_match(match_id: int, conn: psycopg.Connection = Depends(get_conn)):
 
 @router.get("/{match_id}/crop")
 def get_crop(match_id: int, conn: psycopg.Connection = Depends(get_conn)):
-    """The stored (redacted) page of the purchase. Only files under uploads/purchases/ are served."""
-    return FileResponse(stored_page(_load(conn, match_id)["purchase"].get("stored_image")), media_type="image/png")
+    """The stored photo (bills: the redacted page). Only files under uploads/purchases/ are served."""
+    return send_page(stored_page(_load(conn, match_id)["purchase"].get("stored_image")))
 
 
 @router.post("/{match_id}/decision")

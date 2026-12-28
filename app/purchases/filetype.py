@@ -8,8 +8,9 @@ import io
 import struct
 import warnings
 
-from PIL import Image
+from PIL import Image, ImageOps
 
+MAX_SIDE = 4096                # a stored photo keeps the detail needed to read a batch, not more
 MAX_PIXELS = 64_000_000        # a 50 MP phone photo fits; a "decompression bomb" does not
 PNG_MAGIC = b"\x89PNG\r\n\x1a\n"
 # The chunks a PNG needs to be drawn. Everything else (eXIf, tEXt, iTXt, zTXt, tIME, ...) can say where or when.
@@ -56,6 +57,16 @@ def check(data: bytes, input_type: str) -> str:
         if w * h > MAX_PIXELS:
             raise WrongFile("This photo is too large (over 64 megapixels). Take it at a lower resolution.")
     return kind
+
+
+def plain_photo(data: bytes) -> bytes:
+    """The photo as the person took it, in colour, as a new JPEG with no metadata: no EXIF, GPS, comment or profile."""
+    img = ImageOps.exif_transpose(Image.open(io.BytesIO(data))).convert("RGB")
+    img.thumbnail((MAX_SIDE, MAX_SIDE))
+    img.info = {}                                   # Pillow copies a JPEG comment from here into the new file
+    out = io.BytesIO()
+    img.save(out, "JPEG", quality=88, optimize=True)
+    return out.getvalue()
 
 
 def strip_png(data: bytes) -> bytes:

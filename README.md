@@ -30,7 +30,7 @@ doing it.
 All from [reports/batchwatch_matrix.md](reports/batchwatch_matrix.md), built from MLflow. Brackets are 95% bootstrap
 intervals (1,000 resamples, fixed seed); n is the denominator. Data tags: **real** = the real lists; **planted** =
 real alert rows turned into purchases with a known answer; **synthetic** = drawn images. Tags are never averaged
-together. Most numbers below are planted or synthetic: no real photos are labelled yet.
+together. Most numbers below are planted or synthetic: one real photo is labelled so far.
 
 | what | number | tag, n |
 |---|---|---|
@@ -52,7 +52,7 @@ together. Most numbers below are planted or synthetic: no real photos are labell
   left the read one cheap swap away from the listed batch: 13 became "possible". In 2, both swaps were read back,
   so the read was the listed batch itself: "strong". There were 0 false alarms from the other negative kinds and 0
   from OCR ghost rows. It is not a code bug ([docs/batchwatch-evals.md](docs/batchwatch-evals.md)).
-- Pending (real photos not labelled yet). These rows say "pending" with the command that fills them:
+- Pending (too few real photos labelled; strip reading has n=1). These rows say "pending" with the command that fills them:
   - purchase reading: `python -m scripts.label_purchases && python -m scripts.run_purchase_eval`
   - end to end: `python -m scripts.label_purchases && python -m scripts.run_e2e_eval --photos data/photos`
   - photo type: `python -m scripts.train_photo_type --tag real`
@@ -144,7 +144,7 @@ python -m scripts.run_matcher --direction alerts                  # re-check pas
 
 The phone screen at `/app/` (sign in, add, fix, review, history): [docs/phone-screen.md](docs/phone-screen.md).
 
-JSON API (BatchWatch 1.3.0; every route but `/health` needs `Authorization: Bearer`, from `python -m scripts.users token NAME`):
+JSON API (BatchWatch 1.4.0; every route but `/health` needs `Authorization: Bearer`, from `python -m scripts.users token NAME`):
 - `GET /health`.
 - `POST /purchases` (a file plus `input_type`: bill | strip | carton | pdf_invoice) returns `read`, `needs_retake`
   or, once a photo-type champion exists, `needs_user_label`. `GET /purchases/{id}` returns one purchase (`410` once
@@ -171,13 +171,13 @@ python -m scripts.build_eval_matrix --batchwatch                            # re
 python -m scripts.bw_gate                    # the CI gate, locally (synthetic list only)
 ```
 
-CI runs lint, tests (543, with Postgres, Tesseract and no network), and two replay gates: the FormLens smoke eval,
+CI runs lint, tests (567, with Postgres, Tesseract and no network), and two replay gates: the FormLens smoke eval,
 and the BatchWatch gate. The BatchWatch gate fails if recall drops more than 0.05, false alarms rise more than 1.0
 per 100, or silently missed rises more than 0.05.
 
 ## Limits
 
-- No real-photo numbers yet. Drawn bills and strips are an upper bound for phone photos.
+- One real photo so far (n=1) [real]: batch, expiry and product were all misread ([why](docs/purchases.md)). Drawn bills and strips are an upper bound for phone photos.
 - The blur threshold was set on scanned forms and has not been tuned for phone photos.
 - Alerts without a batch number (51 of 9,537 rows) are never matched.
 - "Strong" means the batch as read equals a listed batch, not that the printed batch does.

@@ -17,7 +17,7 @@ from typing import Any
 import psycopg
 from fastapi import APIRouter, Depends, FastAPI, HTTPException, Request
 from fastapi.exception_handlers import http_exception_handler
-from fastapi.responses import FileResponse, RedirectResponse, Response
+from fastapi.responses import RedirectResponse, Response
 from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
 from PIL import Image
@@ -39,7 +39,7 @@ router = APIRouter(include_in_schema=False)
 SESSION, LOGIN = "bw_session", "bw_login"       # LOGIN only carries the CSRF token of the sign-in form
 IST = timezone(timedelta(hours=5, minutes=30))
 MAX_BODY = purchases.MAX_BYTES + 64 * 1024       # one file and a few short fields
-THUMB_BYTES = 9_000
+THUMB_BYTES = 14_000
 PER_PAGE = 40
 # A display hint only. The confidences are uncalibrated, so nothing is accepted or refused on this number.
 UNSURE = 0.8
@@ -49,6 +49,8 @@ LABELS = {"product": "Medicine", "batch": "Batch number", "exp": "Expiry", "qty"
 # The pairs the matcher treats as cheap misreads (app/matching/confusion.py; a test keeps the two in step).
 ALIKE = {"0": "O", "O": "0", "1": "I or L", "I": "1 or L", "L": "1 or I", "5": "S", "S": "5", "8": "B", "B": "8", "2": "Z",
          "Z": "2", "6": "G", "G": "6"}
+# What a typed batch should be checked for. 2/Z and 6/G are left out: they are rarely mixed up by a person.
+TYPED = {"0": "zero or the letter O", "1": "one or the letter I", "5": "five or the letter S", "8": "eight or the letter B"}
 REASONS = {
     "confirm": ["I read the same batch on the pack", "Batch, medicine and maker all match"],
     "reject": ["The pack shows a different batch", "Same number, but a different medicine or maker",
@@ -163,13 +165,29 @@ def look_alikes(batch: str | None) -> list[tuple[str, str]]:
     return [(c, ALIKE[c]) for c in seen]
 
 
+def typed_hint(batch: str | None) -> str:
+    """"Check: zero or the letter O?" for each pair in the typed batch, in the order typed; "" if there is none."""
+    digits = (batch or "").upper().translate(str.maketrans("OISB", "0158"))
+    seen = dict.fromkeys(TYPED[d] for d in digits if d in TYPED)
+    return "Check: " + " ".join(f"{q if i == 0 else q[0].upper() + q[1:]}?" for i, q in enumerate(seen)) if seen else ""
+
+
+def photo_size(path: str | None) -> tuple[int, int] | None:
+    """(width, height), so the page keeps the right space for the preview; None if there is no photo to show."""
+    try:
+        return Image.open(matches.stored_page(path)).size
+    except (HTTPException, OSError):
+        return None
+
+
 templates.env.filters.update(month=month, when=when, number=number)
 
 
 def thumbnail(path: Path) -> bytes:
-    """A small JPEG preview (about 9 KB). The full page is loaded only when tapped."""
-    img = Image.open(path).convert("L")
-    img.thumbnail((560, 420))
+    """A small JPEG preview (at most 14 KB). The full photo is loaded only when tapped."""
+    img = Image.open(path)
+    img = img.convert("L" if img.mode == "L" else "RGB")
+    img.thumbnail((560, 560))
     for quality in (60, 45, 30, 20, 10):
         out = io.BytesIO()
         img.save(out, "JPEG", quality=quality, optimize=True)
@@ -309,6 +327,7 @@ def _memo_page(request: Request, conn: psycopg.Connection, user: auth.User, rows
                 "name": f"{name}_{r['id']}", "key": name, "label": label,
                 "value": typed.get(f"{name}_{r['id']}", "") if typed is not None else value,
                 "error": (errors or {}).get(r["id"], {}).get(name),
+                "hint": typed_hint(typed.get(f"{name}_{r['id']}", "") if typed is not None else value) if name == "batch" else "",
                 "note": "Not read from the photo" if value == "" and name in ("product", "batch", "exp") else
                         "Hard to read, compare it with the pack" if c is not None and c < UNSURE else "",
             })
@@ -318,6 +337,7 @@ def _memo_page(request: Request, conn: psycopg.Connection, user: auth.User, rows
                       "weak": [m for m in mine if m["status"] == "pending" and m["tier"] == "weak"],
                       "confirmed": [m for m in mine if m["status"] == "confirmed"]})
     return page(request, "memo.html", status, user=user, pending=_pending(conn), items=items, first=rows[0], lists=lists,
+                size=photo_size(rows[0]["stored_image"]),
                 kinds=KINDS, new="new" in request.query_params, saved="saved" in request.query_params, errors=errors)
 
 
@@ -384,7 +404,22 @@ def delete_memo(request: Request, purchase_id: int, p: Posted = Depends(posted),
 def photo(purchase_id: int, small: bool = False, user: auth.User = Depends(signed_in),
           conn: psycopg.Connection = Depends(get_conn)) -> Response:
     path = matches.stored_page(_memo(conn, purchase_id)[0]["stored_image"])
-    return Response(thumbnail(path), media_type="image/jpeg") if small else FileResponse(path, media_type="image/png")
+    return Response(thumbnail(path), media_type="image/jpeg") if small else matches.send_page(path)
+
+
+@router.get("/app/memos/{purchase_id}/zoom")
+def zoom(request: Request, purchase_id: int, user: auth.User = Depends(signed_in),
+         conn: psycopg.Connection = Depends(get_conn)) -> Response:
+    first = _memo(conn, purchase_id)[0]
+    matches.stored_page(first["stored_image"])
+    return page(request, "zoom.html", user=user, pending=_pending(conn), first=first)
+
+
+@router.post("/app/memos/{purchase_id}/hint")
+def hint(request: Request, purchase_id: int, p: Posted = Depends(posted)) -> Response:
+    """The hint for the batch being typed. A POST, so that the batch never lands in the server's access log."""
+    batch = next((v for k, v in p.form.items() if k.startswith("batch_") and isinstance(v, str)), "")
+    return page(request, "hint.html", text=typed_hint(batch[:200]))
 
 
 # ---------- review ----------
@@ -419,7 +454,8 @@ def _match_page(request: Request, conn: psycopg.Connection, user: auth.User, mat
     return page(request, "match.html", status, user=user, pending=_pending(conn), m=m, p=p, a=a, events=events, mine=mine,
                 listed=listed, differs=any(d for _, d in mine + listed),
                 alike=look_alikes(p["batch_raw"]), was=was, corrected=was != p["batch_norm"],
-                message=matches.message(m["status"], a), safety=matches.SAFETY, reasons=REASONS, **ctx)
+                size=photo_size(p["stored_image"]), message=matches.message(m["status"], a), safety=matches.SAFETY,
+                reasons=REASONS, **ctx)
 
 
 @router.get("/app/review/{match_id}")

@@ -34,18 +34,39 @@ def _chunks(png: bytes) -> list[bytes]:
     return out
 
 
+@pytest.mark.parametrize("kind", ["strip", "bill"])
 @pytest.mark.parametrize("fmt", ["JPEG", "PNG", "WEBP"])
-def test_stored_page_has_no_exif_or_gps(conn, tmp_path, fmt):
-    data = _photo(fmt)
+def test_stored_page_has_no_exif_or_gps(conn, tmp_path, fmt, kind):
+    data = _photo(fmt, size=(700, 500) if kind == "strip" else (720, 500))      # different bytes, so a new purchase
     before = Image.open(io.BytesIO(data)).getexif()
     assert before.get_ifd(0x8825) and before[0x010F] == "SecretPhone"      # the upload really carries it
-    read = pipeline.read_upload(data, "strip", pipeline.load_purchase_config())
+    read = pipeline.read_upload(data, kind, pipeline.load_purchase_config())
     assert read.needs_retake is None
     store.save(conn, read, tmp_path)
     stored = next(tmp_path.iterdir()).read_bytes()
     after = Image.open(io.BytesIO(stored))
-    assert not after.getexif() and not after.info and b"SecretPhone" not in stored
-    assert set(_chunks(stored)) <= {b"IHDR", b"PLTE", b"tRNS", b"IDAT", b"IEND"}
+    assert not after.getexif() and b"SecretPhone" not in stored and b"Exif" not in stored
+    if kind == "bill":
+        assert not after.info and set(_chunks(stored)) <= {b"IHDR", b"PLTE", b"tRNS", b"IDAT", b"IEND"}
+    else:
+        assert after.format == "JPEG" and set(after.info) <= {"jfif", "jfif_version", "jfif_unit", "jfif_density"}
+
+
+def test_plain_photo_keeps_colour_and_direction_and_drops_every_note():
+    img = Image.new("RGB", (400, 200), (20, 90, 200))
+    exif = Image.Exif()
+    exif[0x0112] = 6                                    # the phone was held upright: turn when showing
+    exif[0x010F] = "SecretPhone"
+    out = io.BytesIO()
+    img.save(out, "JPEG", exif=exif, comment=b"SecretNote", icc_profile=b"SecretProfile")
+    plain = filetype.plain_photo(out.getvalue())
+    after = Image.open(io.BytesIO(plain))
+    assert after.size == (200, 400) and after.mode == "RGB" and b"Secret" not in plain
+    r, g, b = after.getpixel((100, 200))
+    assert b > 180 and r < 40                           # still blue
+    big = io.BytesIO()
+    Image.new("RGB", (6000, 3000)).save(big, "JPEG")
+    assert Image.open(io.BytesIO(filetype.plain_photo(big.getvalue()))).size == (4096, 2048)
 
 
 def test_strip_png_drops_metadata_and_keeps_the_picture():

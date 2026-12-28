@@ -179,3 +179,7 @@ Metric / gate: matrix rows tagged real: purchase reading, end-to-end, photo-type
 ## R36: A purchase can be deleted on request, leaving only a tombstone
 
 *function*. Deleting removes the fields, the stored photo and every copy in matches and logs, in one transaction. Linked matches become purchase_deleted and leave the queue. An append-only tombstone keeps the number, who, when and a reason from a fixed list. It needs a signed-in person, a reason, and a button that names the action.
+
+## R37: The person can check the batch against a clear photo
+
+*function*. Strips and cartons are kept and shown in colour, without metadata, and can be enlarged. A bill's colour photo is never stored, even when it is added as a strip; name lines are blacked out on every photo type. A typed batch with characters that look alike (0/O, 1/I, 5/S, 8/B) gets a hint naming them; what was typed is never changed.

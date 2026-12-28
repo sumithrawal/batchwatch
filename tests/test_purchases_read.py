@@ -2,6 +2,7 @@
 import random
 
 import cv2
+import numpy as np
 import pytest
 
 from app.alerts import normalise as n
@@ -43,9 +44,43 @@ def test_bill_patient_and_doctor_are_redacted_from_the_stored_page(bill_read):
     assert not any("person" in str(v).lower() for r in res.rows for v in r.values())
 
 
+@pytest.mark.parametrize("kind, tilt", [("strip", 0), ("strip", 4), ("carton", 0)])
+def test_a_bill_added_as_a_pack_is_redacted_like_a_bill(kind, tilt):
+    rng = random.Random(11)
+    img, _ = bill(SHOPS[1], [_item(rng) for _ in range(3)], invoice_no="20999", date="05/11/2026", rng=rng)
+    h, w = img.shape[:2]
+    img = cv2.warpAffine(img, cv2.getRotationMatrix2D((w / 2, h / 2), tilt, 1), (w, h), borderValue=(255, 255, 255))
+    res = pipeline.read_upload(cv2.imencode(".jpg", img)[1].tobytes(), kind, CFG)
+    assert res.photo_jpeg is None and res.redacted_lines == 2          # no colour photo; both name lines are gone
+    text = " ".join(ln.text for ln in rt.ocr_lines(cv2.imdecode(np.frombuffer(res.redacted_png, "uint8"), 0))).lower()
+    assert "patient" not in text and "doctor" not in text and "test person" not in text
+    assert not any("person" in str(v).lower() for r in res.rows for v in r.values())
+
+
+def _strip_with(*extra):
+    img = np.full((620, 1000), 235, np.uint8)
+    for i, t in enumerate(["EXAMPLOL 500", "B.No. EXL24017", "EXP 03/2027", *extra]):
+        cv2.putText(img, t, (30, 90 + i * 110), cv2.FONT_HERSHEY_SIMPLEX, 1.5, 20, 3)
+    return cv2.imencode(".png", img)[1].tobytes()
+
+
+def test_a_name_on_a_strip_is_blacked_out_and_never_becomes_the_product():
+    res = pipeline.read_upload(_strip_with("Patient: TEST PERSON"), "strip", CFG)
+    assert res.photo_jpeg is None and res.redacted_lines == 1 and res.rows[0]["batch_norm"] == "EXL24017"
+    text = " ".join(ln.text for ln in rt.ocr_lines(cv2.imdecode(np.frombuffer(res.redacted_png, "uint8"), 0)))
+    assert "PERSON" not in text and "EXL24017" in text
+    assert "PERSON" not in str(res.rows)
+
+
+def test_a_maker_called_dr_is_not_a_doctor_on_a_pack():
+    res = pipeline.read_upload(_strip_with("Dr. Reddys Laboratories"), "strip", CFG)
+    assert res.redacted_lines == 0 and res.photo_jpeg is not None
+    line = lambda t: rt.Line([rt.Word(t, 0.9, (0, 0, 9, 9))])  # noqa: E731
+    assert not rt.names_a_person(line("Dr. Reddy's")) and rt.names_a_person(line("Dr. Test Person"))
+
+
 def test_redaction_only_above_the_items_table():
     words = [rt.Word("Dr.", 0.9, (10, 500, 40, 520)), rt.Word("Reddy's", 0.9, (45, 500, 120, 520))]
-    import numpy as np
     g = np.full((600, 400), 255, np.uint8)
     out, count = rt.redact_people(g, [rt.Line(words)], until_y=300)
     assert count == 0 and (out == 255).all()

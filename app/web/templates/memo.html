@@ -1,4 +1,5 @@
 {% extends "base.html" %}{% import "parts.html" as ui %}{% set here = "" %}
+{% block script %}{{ ui.htmx(root) }}{% endblock %}
 {% block title %}Memo {{ first.id }}{% endblock %}
 {% block main %}
 <p class="top"><span>No. <b class="serial">{{ "%05d"|format(first.id) }}</b></span> <span>{{ kinds[first.input_type] }}, added {{ first.created_at|when }}</span></p>
@@ -7,9 +8,9 @@
 {% elif saved %}<p class="done" role="status">Saved. The lists were checked again for anything you changed.</p>
 {% elif new %}<p>Compare each line with the pack. The batch number matters most.</p>{% endif %}
 {% if first.pharmacy_name or first.invoice_no %}<p class="small">{{ first.pharmacy_name or "" }}{% if first.invoice_no %}, bill {{ first.invoice_no }}{% endif %}{% if first.purchase_date %}, {{ first.purchase_date.strftime("%d %b %Y") }}{% endif %}</p>{% endif %}
-{% if first.stored_image %}
-<a class="photo" href="{{ first.id }}/photo"><img src="{{ first.id }}/photo?small=1" alt="The saved photo of this purchase" width="560" height="280"><span>Open the full photo</span></a>
-{% else %}<p class="small">No photo is kept for PDF invoices.</p>{% endif %}
+{% if size %}
+<a class="photo" href="{{ first.id }}/zoom"><img src="{{ first.id }}/photo?small=1" alt="The saved photo of this purchase" width="{{ size[0] }}" height="{{ size[1] }}"><span>Tap to zoom</span></a>
+{% elif first.input_type == "pdf_invoice" %}<p class="small">No photo is kept for PDF invoices.</p>{% endif %}
 {% if items|selectattr("unchecked")|list %}
 <form method="post" action="{{ first.id }}/check" class="problem">{{ ui.token(csrf) }}
   <p>This purchase has not been compared with the alert lists yet.</p><button class="main">Check the lists now</button></form>
@@ -31,9 +32,10 @@
       <div class="f {{ f.key }}{% if f.error %} bad{% elif f.note %} unsure{% endif %}">
         <label for="{{ f.name }}">{{ f.label }}</label>
         <input id="{{ f.name }}" name="{{ f.name }}" value="{{ f.value }}" autocomplete="off" maxlength="200"
-          {%- if f.key == "batch" %} autocapitalize="characters" spellcheck="false" class="batch"{% endif %}
+          {%- if f.key == "batch" %} autocapitalize="characters" spellcheck="false" class="batch" hx-post="{{ first.id }}/hint" hx-trigger="input changed delay:400ms" hx-params="csrf,{{ f.name }}" hx-target="#{{ f.name }}_h" hx-select=".hint" hx-swap="innerHTML" hx-sync="this:replace"{% endif %}
           {%- if f.key in ("qty", "mrp") %} inputmode="decimal"{% endif %}
-          {%- if f.error %} aria-invalid="true"{% endif %}{% if f.error or f.note %} aria-describedby="{{ f.name }}_n"{% endif %}>
+          {%- if f.error %} aria-invalid="true"{% endif %}{% if f.error or f.note or f.key == "batch" %} aria-describedby="{{ f.name }}_n {{ f.name }}_h"{% endif %}>
+        {% if f.key == "batch" %}<small id="{{ f.name }}_h" role="status"><span class="hint">{{ f.hint }}</span></small>{% endif %}
         {% if f.error or f.note %}<small id="{{ f.name }}_n">{{ f.error or f.note }}</small>{% endif %}
       </div>
     {% endfor %}

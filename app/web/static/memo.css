@@ -39,7 +39,7 @@ main { padding: 0 var(--pad) 32px; overflow-x: clip }
 mark { background: var(--marker); color: inherit; box-shadow: inset 0 -3px var(--red); padding: 0 1px }
 
 /* Fields sit on ruled lines, like the blanks of a printed form */
-input:not([type=radio], [type=file], [type=hidden]) {
+input:not([type=radio], [type=checkbox], [type=file], [type=hidden]) {
   display: block; width: 100%; min-height: 48px; padding: 8px; border: 1px solid var(--ink); border-width: 0 0 2px; border-radius: 0;
   background: var(--white); color: #101c45; font: inherit;
 }
@@ -51,7 +51,7 @@ legend { padding: 0; margin-bottom: 4px }
 .picks label, .pick { display: flex; align-items: center; gap: 10px; min-height: 48px; padding: 8px 12px }
 .picks label { border: 1px solid var(--ink); border-width: 0 1px 1px 0 }
 .pick { border-bottom: 1px solid var(--rule) }
-label:has(input:checked) { background: var(--white) }
+label:has([type=radio]:checked) { background: var(--white) }
 input[type=radio] { width: 22px; height: 22px; margin: 0; accent-color: var(--ink); flex: none }
 input[type=file] { display: block; width: 100%; font: inherit; font-size: 16px; padding: 12px; border: 2px dashed var(--ink); background: var(--white); color: inherit }
 input[type=file]::file-selector-button { font: inherit; font-size: 18px; min-height: 48px; margin-right: 12px; padding: 0 16px; border: 2px solid var(--ink); background: var(--paper); color: inherit }
@@ -86,12 +86,17 @@ button { font: inherit; cursor: pointer; touch-action: manipulation }
 .f.exp { grid-column: 1 / -1 }
 .f label { display: block; margin-bottom: 2px }
 .f small { display: block; font-size: 16px; margin-top: 4px }
+.hint { color: var(--red); font-size: 18px }
 .unsure input { background: var(--marker) }
 .bad input { border: 2px solid var(--red) }
 .bad small { color: var(--red) }
 .photo { display: block; margin: 12px 0; border: 1px solid var(--ink); background: var(--white) }
-.photo img { display: block; width: 100%; height: auto; max-height: 300px; aspect-ratio: 2; object-fit: contain }
-.photo span { display: block; padding: 10px 12px; border-top: 1px solid var(--rule) }
+.photo img { display: block; width: 100%; height: auto; max-height: 380px; object-fit: contain }
+.zoom { position: relative; max-height: 80vh; overflow: auto; border: 1px solid var(--ink); background: var(--white) }
+.zoom img { display: block; width: 100%; max-width: none; cursor: zoom-in }
+.zoom :checked + img { width: 300%; cursor: zoom-out }
+.zoom:has(:focus-visible) { outline: 3px solid var(--ink); outline-offset: 2px }
+.photo span { display: block; text-decoration: underline; padding: 10px 12px; border-top: 1px solid var(--rule) }
 
 /* The queue: ruled lines of the bill book */
 ul, ol { list-style: none; margin: 12px 0; padding: 0 }

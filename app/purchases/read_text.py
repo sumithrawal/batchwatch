@@ -81,6 +81,15 @@ _PERSON = re.compile(r"^\s*(?:patient|pt\.?\s*name|name\s+of\s+(?:the\s+)?patien
                      r"dr\.?\s|doctor|prescribed\s+by|ref(?:erred)?\.?\s*by|consultant)", re.I)
 
 
+# Makers printed on packs that start like a doctor's name. Only for strips and cartons: on a bill the items table is skipped.
+_DR_MAKER = re.compile(r"^\s*dr\.?\s*(?:reddy|morepen|willmar|schwabe)", re.I)
+
+
+def names_a_person(line: Line) -> bool:
+    """A pack's or misfiled bill's line naming a patient or doctor, not a maker such as "Dr. Reddy's"."""
+    return bool(_PERSON.match(line.text)) and not _DR_MAKER.match(line.text)
+
+
 def redact_people(gray: np.ndarray, lines: list[Line], until_y: int | None = None) -> tuple[np.ndarray, int]:
     """Black out lines that name a patient or doctor ("Patient: …", "Dr. …", "Ref. by …").
 

@@ -15,7 +15,7 @@ from app.alerts.normalise import batch_norm, parse_month, product_norm
 from .filetype import strip_png
 from .pipeline import PurchaseRead
 
-STORE_DIR = Path("uploads/purchases")   # redacted pages only; uploads/ is git-ignored
+STORE_DIR = Path("uploads/purchases")   # bills: redacted pages; strips and cartons: the photo without metadata
 COLUMNS = ("photo_sha256", "line_no", "input_type", "product_raw", "product_norm", "brand_raw", "batch_raw",
            "batch_norm", "mfg_raw", "mfg_date", "exp_raw", "exp_date", "mrp", "qty", "pharmacy_name",
            "pharmacy_licence", "invoice_no", "purchase_date", "read_path", "field_confidence", "qr_url",
@@ -42,12 +42,16 @@ def lock_photo(conn: psycopg.Connection, sha: str) -> None:
 def save(conn: psycopg.Connection, read: PurchaseRead, store_dir: Path | None = None) -> list[int]:
     """Insert all rows of one upload; re-uploading the same file returns the existing ids."""
     lock_photo(conn, read.photo_sha256)
+    old = conn.execute("SELECT max(stored_image) AS was, bool_or(input_type = 'bill') AS bill FROM purchases "
+                       "WHERE photo_sha256 = %s", (read.photo_sha256,)).fetchone()
+    was, was_bill = (old["was"], old["bill"]) if isinstance(old, dict) else old
     stored = None
-    if read.redacted_png is not None:
+    # WHY the bill check: adding a bill's photo again as a "strip" must not replace its blacked-out page.
+    if read.redacted_png is not None and (read.input_type == "bill" or not was_bill):
         store_dir = store_dir or STORE_DIR       # looked up here, not in the signature, so tests can point it elsewhere
         store_dir.mkdir(parents=True, exist_ok=True)
-        stored = store_dir / f"{read.photo_sha256}.png"
-        stored.write_bytes(strip_png(read.redacted_png))     # no EXIF, no GPS, no text chunks
+        stored = store_dir / f"{read.photo_sha256}.{'jpg' if read.photo_jpeg else 'png'}"
+        stored.write_bytes(read.photo_jpeg or strip_png(read.redacted_png))     # either way: no EXIF, no GPS
     ids = []
     for r in read.rows:
         row = renormalise({**r, "photo_sha256": read.photo_sha256, "cost_inr": read.cost_inr if r["line_no"] == 1 else 0,
@@ -60,7 +64,13 @@ def save(conn: psycopg.Connection, read: PurchaseRead, store_dir: Path | None = 
             got = conn.execute("SELECT id FROM purchases WHERE photo_sha256 = %s AND line_no = %s",
                                (read.photo_sha256, row["line_no"])).fetchone()
         ids.append(got["id"] if isinstance(got, dict) else got[0])   # get_conn uses dict rows
+    # A photo added again: its rows point to the new file and the old one goes, so a purchase never has two files.
+    replaced = was if was and stored and Path(was) != stored else None
+    if replaced:
+        conn.execute("UPDATE purchases SET stored_image = %s WHERE photo_sha256 = %s", (str(stored), read.photo_sha256))
     conn.commit()
+    if replaced and Path(replaced).resolve().parent == stored.resolve().parent:
+        Path(replaced).unlink(missing_ok=True)
     return ids
 
 

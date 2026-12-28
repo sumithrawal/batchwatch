@@ -20,7 +20,7 @@ through `/app/add` and lets a person correct the fields (`docs/phone-screen.md`)
 | deskew | yes | | yes | |
 | highlight masking (glare) | | yes | | |
 | CLAHE | | yes | yes | |
-| redact patient / doctor lines | yes | | | not stored |
+| redact patient / doctor lines | yes | yes | yes | not stored |
 | Stage A pharmacy template | yes (zones off) | | | |
 | Stage 1 OCR + rules | header + items table | label panel | label panel | `find_tables` |
 | Stage 2 vision | only if `purchases.vision_model` is set (off) | same | same | scanned pages only |
@@ -117,8 +117,10 @@ linking to:
   - Only above the items table, because "Dr." inside the table is usually a maker ("Dr. Reddy's").
   - Limit: it is a line-prefix rule on OCR text. A name printed without a label, or misread by OCR, is not caught.
     Check the stored pages of your first real bills.
-- **What is stored.** Only the redacted, preprocessed page, as `uploads/purchases/<sha256>.png` (git-ignored). The
-  original upload bytes are not kept. PDFs are not stored at all, because their text layer would still contain the names.
+- **Every photo type is redacted** (v1.4.0): packs are also read with the bill steps; a name or an items table means the page
+  is kept as for a bill, without the colour photo (`_redact_pack` in `app/purchases/pipeline.py`).
+- **What is stored.** Bills: only the redacted, preprocessed page, `uploads/purchases/<sha256>.png`. Strips and cartons: the
+  photo in colour, re-drawn without metadata, `<sha256>.jpg` (both git-ignored). The original upload bytes are not kept. PDFs are not stored at all, because their text layer would still contain the names.
 - **Re-uploads.** The same file uploaded twice returns the same rows (`UNIQUE (photo_sha256, line_no)`).
 
 ## 5. Evaluation
@@ -153,7 +155,36 @@ not how real photos read):
 The misses are real OCR errors: "MoR-P." for "M.R.P.", and an expiry merged into the batch column. One carton batch
 OCR misread (`SMPQ9222` for `SMP09222`) was saved by the pack's QR code.
 
-## 6. Tests (synthetic fixtures only; CI needs no real photos)
+## 6. The first real strip: why the batch was missed
+
+One WhatsApp photo, n=1 [real]: batch 0/1, expiry 0/1, product 0/1, QR not decoded. One photo explains a miss; it can't set a
+threshold, so **the reader is unchanged**. The debug output (each step, OCR boxes) stays on the box in `reports/debug/`:
+
+    python -m scripts.debug_photo data/photos/strip/<photo>.jpg --out reports/debug/<n> --batch <as printed> --panel x0,y0,x1,y1
+
+**Cause: OCR never looked at the batch panel.** Tesseract drew no box there. The page layout step expects a page of text; this
+photo has text in several directions, blisters, a sticker and a busy background. The print is also thin black dots on
+patterned foil with creases, so even the cut-out panel fails in plain grey (2 of 8 characters).
+
+| change, one at a time | batch characters right, of 8 | helped? |
+|---|---|---|
+| today's steps | 2, by accident: from the brand line | – |
+| orientation detection | 1; it answered "upside down" for an upright panel, with low confidence | no |
+| upscaling x2, or full resolution instead of 1600 px | 3 | no |
+| dot-matrix threshold (blur + local threshold), 1600 px / full resolution | 1 / 3 | no |
+| even light (brightest colour channel ÷ local background), full resolution | 4 | a little |
+| even light + panel found from words such as MFG and EXP | 3 | no |
+| even light + panel cut out by hand, at 1600 px scale | 6 | yes |
+| even light + panel cut out by hand, full resolution | **8** | **yes** |
+
+Two things are needed together: finding the panel, and evening out the light. Full resolution then adds the last characters.
+Even at 8 of 8 the batch rule returned nothing, because "B.No." itself was misread, and the expiry was still not read.
+**QR:** not decoded on the untouched original, in any colour channel, or in 468 cleaned-up versions of the cut-out code. A crease
+runs through it. Retaking the photo with the foil flat is the likely fix.
+
+Next, once there are at least 20 labelled strips: a step that finds the panel, chosen on some strips and tested on others.
+
+## 7. Tests (synthetic fixtures only; CI needs no real photos)
 
 - `tests/test_purchases_qr.py`: payload shapes, GS1 dates, generated QR codes with fields and with a URL, the pyzbar
   fallback, the never-fetch check (sockets disabled), and that QR fields win.

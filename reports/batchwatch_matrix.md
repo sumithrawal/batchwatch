@@ -8,7 +8,7 @@ Built by `python -m scripts.build_eval_matrix --batchwatch` from MLflow experime
 | purchase reading: bill | real | – | pending: no real data: `python -m scripts.label_purchases && python -m scripts.run_purchase_eval` | – | – | – |
 | purchase reading: bill | synthetic | 44 | batch acc 1.000 [1.000–1.000] (n=44)<br>exp acc 0.932 [0.860–1.000] (n=44)<br>product acc 0.977 [0.923–1.000] (n=44) | 0.00 | 1.76 | `dc4f485a2fdf` |
 | purchase reading: bill | generated | – | skipped: no data/labels/generated.jsonl yet: `python -m scripts.run_purchase_eval --generated` | – | – | – |
-| purchase reading: strip | real | – | pending: no real data: `python -m scripts.label_purchases && python -m scripts.run_purchase_eval` | – | – | – |
+| purchase reading: strip | real | 1 | batch acc 0.000 [0.000–0.000] (n=1)<br>exp acc 0.000 [0.000–0.000] (n=1)<br>product acc 0.000 [0.000–0.000] (n=1) | 0.00 | 3.98 | `f3cea67e3ce6` |
 | purchase reading: strip | synthetic | 6 | batch acc 1.000 [1.000–1.000] (n=6)<br>exp acc 1.000 [1.000–1.000] (n=6)<br>product acc 1.000 [1.000–1.000] (n=6) | 0.00 | 1.16 | `dc4f485a2fdf` |
 | purchase reading: strip | generated | – | skipped: no data/labels/generated.jsonl yet: `python -m scripts.run_purchase_eval --generated` | – | – | – |
 | purchase reading: carton | real | – | pending: no real data: `python -m scripts.label_purchases && python -m scripts.run_purchase_eval` | – | – | – |
@@ -17,7 +17,7 @@ Built by `python -m scripts.build_eval_matrix --batchwatch` from MLflow experime
 | purchase reading: pdf_invoice | real | – | pending: no real data: `python -m scripts.label_purchases && python -m scripts.run_purchase_eval` | – | – | – |
 | purchase reading: pdf_invoice | synthetic | 9 | batch acc 1.000 [1.000–1.000] (n=9)<br>exp acc 1.000 [1.000–1.000] (n=9)<br>product acc 1.000 [1.000–1.000] (n=9) | 0.00 | 0.25 | `dc4f485a2fdf` |
 | purchase reading: pdf_invoice | generated | – | skipped: no data/labels/generated.jsonl yet: `python -m scripts.run_purchase_eval --generated` | – | – | – |
-| purchase reading: strip · whatsapp | real | – | pending: no labelled WhatsApp photos (recompressed, metadata stripped): `python -m scripts.label_purchases && python -m scripts.run_purchase_eval` | – | – | – |
+| purchase reading: strip · whatsapp | real | 1 | batch acc 0.000 [0.000–0.000] (n=1)<br>exp acc 0.000 [0.000–0.000] (n=1)<br>product acc 0.000 [0.000–0.000] (n=1) | 0.00 | 3.98 | `f3cea67e3ce6` |
 | matching | planted | 8014 | recall strong 0.673 [0.659–0.688] (n=3612)<br>recall possible 0.243 [0.229–0.257] (n=3612)<br>recall strong+possible 0.916 [0.907–0.925] (n=3612)<br>recall any tier 0.916 [0.907–0.925] (n=3612)<br>false alarms /100 clean 0.09 [0.02–0.15] (n=8014) | 0.00 | 0.0027 | `bb6a1aef2434` |
 | end-to-end: bill | planted | 351 | SILENTLY MISSED 0.041 [0.013–0.076] (n=147)<br>needs retake 0.612 [0.524–0.702] (n=147)<br>caught 0.347 [0.261–0.431] (n=147)<br>recall strong 0.320 [0.236–0.401] (n=147)<br>recall possible 0.027 [0.006–0.058] (n=147)<br>recall strong+possible 0.347 [0.261–0.431] (n=147)<br>recall any tier 0.347 [0.261–0.431] (n=147)<br>false alarms /100 clean 2.56 [1.13–4.30] (n=351) | 0.00 | 1.88 | `bb6a1aef2434` |
 | end-to-end: bill | real | – | pending: no real data: `python -m scripts.label_purchases && python -m scripts.run_e2e_eval --photos data/photos` | – | – | – |

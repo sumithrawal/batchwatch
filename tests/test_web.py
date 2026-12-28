@@ -1,4 +1,5 @@
 """The phone screen (/app): sign-in, CSRF, upload and retake, fixing fields, review, history. Synthetic data only."""
+import io
 import re
 
 import cv2
@@ -6,6 +7,7 @@ import numpy as np
 import psycopg
 import pytest
 from fastapi.testclient import TestClient
+from PIL import Image
 from psycopg.rows import dict_row
 from starlette.applications import Starlette
 from starlette.routing import Mount
@@ -20,6 +22,7 @@ from scripts import users
 from tests.test_matching import _alert, _purchase
 
 PW = "correct horse battery"
+COLOUR = cv2.imencode(".jpg", np.full((800, 450, 3), (200, 90, 20), np.uint8))[1].tobytes()      # blue (BGR)
 PNG = cv2.imencode(".png", np.random.default_rng(1).integers(0, 255, (600, 800), np.uint8))[1].tobytes()
 
 
@@ -89,7 +92,7 @@ def _fields(pid, **kw):
 def test_every_page_needs_a_sign_in(phone):
     stranger = TestClient(main.app, follow_redirects=False)
     pages = [r.path for r in views.router.routes if "GET" in r.methods and r.path not in ("/", "/app", "/app/login")]
-    assert len(pages) == 8
+    assert len(pages) == 9
     for path in pages:
         r = stranger.get(re.sub(r"{\w+}", "1", path))
         assert r.status_code == 303 and r.headers["location"].endswith("login"), path
@@ -126,7 +129,7 @@ def test_sign_out_ends_the_session(phone):
 def test_every_post_is_refused_without_its_csrf_token(phone):
     _upload(phone)
     posts = [r.path for r in views.router.routes if "POST" in r.methods]
-    assert len(posts) == 7
+    assert len(posts) == 8
     other = Phone(phone.url)
     other.sign_in()
     foreign = _token(other.get("/app/add").text)                            # a real token, but of another session
@@ -164,7 +167,8 @@ def test_everything_works_behind_a_path_prefix(phone):
     assert _upload(p).url.path == "/proxy/8000/app/memos/1"
     assert p.post("/app/review/1", {"action": "reject", "note": "not it", "batch_seen": "EXL24O17"}).url.path \
         == "/proxy/8000/app/review/1"
-    for page in ("/app/add", "/app/review", "/app/review/1", "/app/memos/1", "/app/memos/1/delete", "/app/history"):
+    for page in ("/app/add", "/app/review", "/app/review/1", "/app/memos/1", "/app/memos/1/delete", "/app/memos/1/zoom",
+                 "/app/history"):
         html = p.get(page).text
         assert not re.findall(r'(?:src|href|action|hx-post)="/', html), page
         for link in set(re.findall(r'(?:src|href)="([^"#]+)"', html)) - {"data:,"}:
@@ -218,7 +222,40 @@ def test_no_batch_and_no_lists_are_said_plainly(phone):
     assert "Not found on the lists loaded so far" in r.text and "doesn't prove the pack is genuine" in r.text
 
 
+def test_preview_is_the_colour_photo_and_taps_through_to_a_zoom_page(phone, tmp_path):
+    main.app.dependency_overrides[papi.get_reader] = lambda: lambda d, k: _read(photo_jpeg=COLOUR)
+    r = _upload(phone)
+    assert 'href="1/zoom"' in r.text and 'width="450" height="800"' in r.text
+    for path in ("/app/memos/1/photo?small=1", "/app/memos/1/photo"):
+        got = phone.get(path)
+        assert got.headers["content-type"] == "image/jpeg"
+        red, _, blue = Image.open(io.BytesIO(got.content)).convert("RGB").getpixel((50, 50))
+        assert blue > 180 and red < 40, path
+    assert 'type="checkbox"' in phone.get("/app/memos/1/zoom").text
+    phone.post("/app/memos/1/delete", {"reason": "duplicate"})
+    assert list(tmp_path.iterdir()) == [] and phone.get("/app/memos/1/zoom").status_code == 410
+
+
 # ---------- fixing fields ----------
+@pytest.mark.parametrize("batch, hint", [
+    ("D0", "Check: zero or the letter O?"), ("do", "Check: zero or the letter O?"),
+    ("8X1", "Check: eight or the letter B? One or the letter I?"), ("SXI5", "Check: five or the letter S? One or the letter I?"),
+    ("AC347", ""), ("", ""), (None, "")])
+def test_typed_hint(batch, hint):
+    assert views.typed_hint(batch) == hint
+
+
+def test_typing_a_batch_shows_the_hint_and_stores_nothing(phone):
+    _upload(phone)
+    page = phone.get("/app/memos/1").text
+    assert "Check: " in page and 'hx-post="1/hint"' in page                 # there before any typing, so also without script
+    before = phone.sql("SELECT * FROM purchase_events")
+    r = phone.post("/app/memos/1/hint", {"batch_1": "D0<b>"}, page="/app/memos/1")
+    assert r.text.strip() == '<span class="hint">Check: zero or the letter O? Eight or the letter B?</span>'
+    assert phone.sql("SELECT * FROM purchase_events") == before
+    assert phone.sql("SELECT batch_raw FROM purchases") == [("EXL24O17",)]
+
+
 def test_fixing_the_batch_checks_the_lists_again(phone):
     _upload(phone)
     assert phone.sql("SELECT tier FROM matches") == [("possible",)]
