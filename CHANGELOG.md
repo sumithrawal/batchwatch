@@ -2,6 +2,15 @@
 
 Format: one entry per release, newest first. Numbers come from `reports/`; each has its data tag.
 
+## v1.6.0 (2026-12-28): Stage 2 for strips and cartons, off by default
+
+- A vision model can read a strip or carton when its batch is missing or hard to read (`purchases.stage2` in `cascade.yaml`).
+  **It is off**: it is a paid call and sends the photo to the model's provider (`docs/privacy.md`).
+- Cost cap per photo (₹0.50), checked before each request; the cost is logged with the purchase.
+- Bills and photos with a readable name line are never sent. A batch read by the model is marked until a person saves it.
+- New `python -m scripts.run_stage2 PHOTO --plan`: the cost per photo, without a call.
+- Requirement R38 is new. Tests: 578 before, 591 after.
+
 ## v1.5.0 (2026-12-28): turn a photo
 
 - "Turn photo" on the purchase page turns the stored photo a quarter clockwise. Each turn is logged with the person's name

@@ -80,15 +80,16 @@ def real_labels(labels: list[dict], root: Path) -> list[dict]:
 def run_reads(labels: list[dict], photos: Path, cfg: dict, vision=None, max_inr: float | None = None) -> list[dict]:
     out, spent = [], 0.0
     for lab in labels:
+        paid = vision if lab["input_type"] in ("strip", "carton") else None
+        if paid is not None and max_inr is not None and spent + paid.max_inr > max_inr:
+            print(f"stopped: spent ₹{spent:.2f}, and the next photo could pass --max-inr {max_inr}")
+            break
         data = (photos / lab["photo"]).read_bytes()
-        read = pipeline.read_upload(data, lab["input_type"], cfg, vision=vision)
+        read = pipeline.read_upload(data, lab["input_type"], cfg, vision=paid)
         spent += read.cost_inr
         out.append({"photo": lab["photo"], "input_type": lab["input_type"], "source": lab.get("source", ""), "rows": read.rows,
                     "scores": evaluate.score_one(read.rows, lab), "cost_inr": read.cost_inr,
                     "latency_ms": read.latency_ms, "steps": read.steps, "_read": read})
-        if max_inr is not None and spent > max_inr:
-            print(f"stopped: spent ₹{spent:.2f} > --max-inr {max_inr}")
-            break
     return out
 
 
@@ -164,10 +165,8 @@ def main() -> None:
     if a.vision:
         if a.max_inr is None:
             raise SystemExit("--vision needs --max-inr (a budget in rupees)")
-        from app.cascade.providers import load_vision_config
-        from app.cascade.vision_stage import VisionStage
-        vcfg = load_vision_config()
-        vision = VisionStage(vcfg.model(a.vision), vcfg, calibrator=None)
+        from app.purchases import stage2
+        vision = stage2.build(cfg, force=True, model=a.vision)      # strips and cartons only, with its cap per photo
         print(f"plan: up to {len(labels)} Stage 2 calls on {a.vision}, stop above ₹{a.max_inr}")
     dataset = "synthetic" if a.synthetic else "generated" if a.generated else "real"
     t0 = time.time()
