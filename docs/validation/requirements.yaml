@@ -540,6 +540,7 @@ requirements:
       - tests/test_purchases_read.py::test_a_bill_added_as_a_pack_is_redacted_like_a_bill
       - tests/test_purchases_read.py::test_a_name_on_a_strip_is_blacked_out_and_never_becomes_the_product
       - tests/test_web.py::test_preview_is_the_colour_photo_and_taps_through_to_a_zoom_page
+      - tests/test_web.py::test_turning_the_photo_turns_the_stored_file_and_is_logged
       - tests/test_web.py::test_typed_hint
       - tests/test_web.py::test_typing_a_batch_shows_the_hint_and_stores_nothing
     evidence: [app/purchases/filetype.py, app/web/templates/zoom.html, docs/purchases.md]

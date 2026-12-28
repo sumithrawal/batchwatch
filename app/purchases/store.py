@@ -51,7 +51,10 @@ def save(conn: psycopg.Connection, read: PurchaseRead, store_dir: Path | None = 
         store_dir = store_dir or STORE_DIR       # looked up here, not in the signature, so tests can point it elsewhere
         store_dir.mkdir(parents=True, exist_ok=True)
         stored = store_dir / f"{read.photo_sha256}.{'jpg' if read.photo_jpeg else 'png'}"
-        stored.write_bytes(read.photo_jpeg or strip_png(read.redacted_png))     # either way: no EXIF, no GPS
+        from . import turn  # imports this module
+        photo = read.photo_jpeg or strip_png(read.redacted_png)  # either way: no EXIF, no GPS
+        # WHY only when turned: an untouched photo is stored as the exact bytes made above.
+        stored.write_bytes(turn.turned(photo, turns) if (turns := turn.count(conn, read.photo_sha256)) else photo)
     ids = []
     for r in read.rows:
         row = renormalise({**r, "photo_sha256": read.photo_sha256, "cost_inr": read.cost_inr if r["line_no"] == 1 else 0,

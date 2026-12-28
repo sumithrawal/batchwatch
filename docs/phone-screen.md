@@ -21,6 +21,7 @@ Other account commands: `passwd`, `disable`, `enable`, `list`, and `token` (a be
 |---|---|
 | `app/login` | name and password; 5 wrong passwords lock the name for 15 minutes |
 | `app/add` | photo or PDF, then strip / carton / bill / PDF invoice. A blurry photo answers "Take it again" and stores nothing |
+| `app/memos/{id}/turn` | "Turn photo": turns the stored photo a quarter clockwise and logs it (migration 010). Reads nothing again |
 | `app/memos/{id}/zoom` | the photo; tap to enlarge it three times, tap again to see all of it. No script, works with a keyboard |
 | `app/memos/{id}` | one upload as a memo: the photo above, every medicine's fields below. Saving logs the change and checks the lists again |
 | `app/memos/{id}/delete` | lists what will be removed, asks why, then **Delete this purchase** (`docs/privacy.md`) |

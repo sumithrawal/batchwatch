@@ -15,7 +15,7 @@ from .matching.api import router as matches_router
 from .purchases.api import router as purchases_router
 from .web import views
 
-app = FastAPI(title="BatchWatch", version="1.4.0")
+app = FastAPI(title="BatchWatch", version="1.5.0")
 app.include_router(purchases_router)   # /purchases (app/purchases/api.py)
 app.include_router(matches_router)     # /matches (app/matching/api.py)
 views.install(app)                     # /app: the phone screen (app/web/views.py)
