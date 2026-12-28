@@ -205,6 +205,14 @@ uses for "hard to read"; it is uncalibrated and was not tuned on photos. Setting
 - **The answer is a proposal.** The screen says that the AI model read the batch, and doesn't show "not found" for it until a
   person has saved the page.
 
+**First run (2026-12-28) [real, n=2]**, `muse-ember-1.1`, two strips where OCR read no batch:
+
+- Strip 1, the original photo: product, batch and expiry all match the owner's label (3 of 3 labelled fields).
+- Strip 2, only the stored grey page: it answered every field, with 0.60 as its own confidence in the batch. Not scored, no label yet.
+- Cost: ₹0.0412 and ₹0.0465, ₹0.0877 in total, computed from the tokens billed at Meta's list prices. `--plan` expected ₹0.41.
+
+Two photos say nothing about accuracy in general, and nothing was tuned on them.
+
 Try it on named photos: `python -m scripts.run_stage2 PHOTO --plan` (no call), then with `--max-inr N` (paid).
 
 ## 8. Tests (synthetic fixtures only; CI needs no real photos)
