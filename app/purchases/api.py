@@ -16,7 +16,7 @@ from app.db import get_conn
 from app.preprocess import BadImage
 from app.routing import photo_type
 
-from . import filetype, pipeline, store
+from . import filetype, pipeline, stage2, store
 
 router = APIRouter(prefix="/purchases", tags=["purchases"], dependencies=[Depends(api_user)])
 MAX_BYTES = 15 * 1024 * 1024
@@ -27,13 +27,9 @@ PhotoRouter = Callable[[bytes, str], photo_type.Decision]
 @lru_cache(maxsize=1)
 def _default_reader() -> Reader:
     cfg = pipeline.load_purchase_config()
-    vision = None
-    if cfg.get("vision_model"):   # off by default: every upload would be a paid call
-        from app.cascade.providers import load_vision_config
-        from app.cascade.vision_stage import VisionStage
-        vcfg = load_vision_config()
-        vision = VisionStage(vcfg.model(cfg["vision_model"]), vcfg, calibrator=None)
-    return lambda data, kind: pipeline.read_upload(data, kind, cfg, vision=vision)
+    vision = stage2.build(cfg)               # None unless purchases.stage2.enabled: it is a paid call
+    packs = (cfg.get("stage2") or {}).get("types", [])
+    return lambda data, kind: pipeline.read_upload(data, kind, cfg, vision=vision if kind in packs else None)
 
 
 def get_reader() -> Reader:

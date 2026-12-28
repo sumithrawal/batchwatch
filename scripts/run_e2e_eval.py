@@ -15,7 +15,7 @@ damage, the batch is printed as the bill would print it (clean, separators, bran
 leading zero) and the real OCR makes the mistakes. Positives and hard negatives are rendered half on
 strips (one per image) and half on bills (1-3 items per bill, so negatives share bills with positives),
 then degraded (scripts/e2e_render.py). Everything lives in its own schema (bw_e2e), dropped afterwards;
-the public tables are never written. Stage 2 stays off (cascade.yaml purchases.vision_model is null): Rs 0.
+the public tables are never written. Stage 2 stays off (it reads without a vision model): Rs 0.
 
 Per item: the read row is aligned to the printed item by batch (confusion distance), then
   positive: best tier among matches to the alert rows it was planted from (truth)
@@ -286,8 +286,6 @@ def run(conn: psycopg.Connection, *, seed: int = 10, groups: int = 300, split: s
             images = layout(specs, seed)
         alert_norm = dict(conn.execute("SELECT id, batch_norm FROM quality_alerts WHERE batch_norm IS NOT NULL").fetchall())
         cfg = pipeline.load_purchase_config()
-        if cfg.get("vision_model"):
-            raise SystemExit("cascade.yaml purchases.vision_model is set: this eval runs with Stage 2 off (Rs 0)")
 
         no_blur = {**cfg, "blur_threshold": 0.0}
 

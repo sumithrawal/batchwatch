@@ -276,6 +276,17 @@ def test_turning_a_grey_page_and_a_purchase_without_a_photo(phone):
     assert phone.post("/app/memos/1/turn", page="/app/memos/1").status_code == 404
 
 
+def test_a_batch_read_by_the_model_asks_for_a_check_until_a_person_saves(phone):
+    read = _read(batch="ZZZ111")
+    read.rows[0] |= {"read_path": "vision", "field_confidence": {"batch": {"path": "vision", "confidence": 0.99}}}
+    main.app.dependency_overrides[papi.get_reader] = lambda: lambda d, k: read
+    page = _upload(phone).text
+    assert "The AI model read this batch number and may be wrong" in page and "Read by the AI model" in page
+    assert "Not found on the lists" not in page
+    page = phone.post("/app/memos/1", _fields(1, batch="ZZZ111")).text
+    assert "Not found on the lists" in page and "AI model" not in page
+
+
 # ---------- fixing fields ----------
 @pytest.mark.parametrize("batch, hint", [
     ("D0", "Check: zero or the letter O?"), ("do", "Check: zero or the letter O?"),

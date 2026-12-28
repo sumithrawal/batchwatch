@@ -5,7 +5,7 @@
             -> Stage 0 additions per input type (perspective / deskew / highlight mask / CLAHE)
             -> bills: redact patient and doctor lines; Stage A (registered pharmacy layout)
             -> Stage 1: Tesseract lines + rules (bill header + items table; label panel)
-            -> Stage 2 (only if purchases.vision_model is set) for fields still missing
+            -> Stage 2 (off unless purchases.stage2.enabled): strips and cartons whose batch is missing or hard to read
     pdf_invoice: text layer -> header rules + find_tables items (read_path "table");
                  a scanned PDF page is rendered and treated as a bill photo.
 
@@ -34,6 +34,7 @@ from app.preprocess import clean_image
 
 from . import qr as qrmod
 from . import read_text as rt
+from . import stage2
 from .filetype import plain_photo
 
 INPUT_TYPES = ("bill", "strip", "carton", "pdf_invoice")
@@ -44,7 +45,7 @@ HEADER_FIELDS = ("pharmacy_name", "pharmacy_licence", "invoice_no", "purchase_da
 # look for on the pack; "items" asks for the whole table as JSON text in one field.
 VISION_LABEL_FIELDS = [
     {"name": "product", "label": "product / brand name (largest text)"},
-    {"name": "batch", "label": "batch number (B.No., Batch, Lot)"},
+    {"name": "batch", "label": "batch number (B.No., Batch, Lot), every letter and digit; null if any of them can't be read"},
     {"name": "mfg", "label": "manufacturing date (Mfg, Mfd, DOM) exactly as printed"},
     {"name": "exp", "label": "expiry date (Exp, Use before) exactly as printed"},
     {"name": "mrp", "label": "M.R.P. in rupees, number only"},
@@ -62,7 +63,7 @@ VISION_BILL_FIELDS = [
 class VisionLike(Protocol):
     model: str
 
-    def run(self, image_png: bytes, fields: list[dict[str, Any]]) -> list[Any]: ...
+    def run(self, image_png: bytes, fields: list[dict[str, Any]], mime: str = "image/png") -> list[Any]: ...
 
 
 @dataclass
@@ -146,12 +147,24 @@ def _qr_reads(read: qrmod.QrRead | None) -> dict[str, rt.Read]:
 
 
 # ---------- Stage 2 (optional) ----------
-def _vision_fill(vision: VisionLike | None, png: bytes, item: dict[str, rt.Read],
-                 wanted: list[dict[str, Any]]) -> tuple[dict[str, rt.Read], float]:
-    todo = [f for f in wanted if f["name"] not in item]
-    if vision is None or not todo:
+def _vision_pack(vision: VisionLike | None, photo: bytes | None, item: dict[str, rt.Read], input_type: str,
+                 cfg: dict[str, Any], steps: list[str]) -> tuple[dict[str, rt.Read], float]:
+    """One call for the fields that are missing or hard to read, but only if the batch is one of them.
+    photo: the colour photo, or None if it names a person or is a bill, and so must not leave the box."""
+    reason = stage2.why(cfg, input_type, item.get("batch")) if vision is not None else None
+    if vision is None or reason is None:
         return item, 0.0
-    results = vision.run(png, todo)
+    if photo is None:
+        steps.append(f"stage2: {reason}; not sent, the photo names a person or is a bill")
+        return item, 0.0
+    low = cfg["stage2"]["batch_min_confidence"]
+    todo = [f for f in VISION_LABEL_FIELDS if f["name"] not in item or item[f["name"]].confidence < low]
+    results = vision.run(photo, todo, "image/jpeg")
+    raw = results[0].raw
+    failed = next((r.error for r in results if r.error), None)
+    # The step is this photo's cost record: model, why, tokens, rupees. Never what was read.
+    steps.append(f"stage2: {reason}; {vision.model}, {raw.get('tokens_in', 0)} + {raw.get('tokens_out', 0)} tokens, "
+                 f"₹{sum(r.cost_inr for r in results):.4f}" + (f"; {failed}" if failed else ""))
     cost = sum(r.cost_inr for r in results)
     out = dict(item)
     for r in results:
@@ -274,7 +287,9 @@ def read_photo(data: bytes, input_type: str, cfg: dict[str, Any], *, vision: Vis
         lines = [ln for ln in seen if not rt.names_a_person(ln)] if prep.readable else []
         gray = page
         item = {**rt.read_label(lines), **qr_items}        # QR wins over OCR where both read a field
-        item, cost = _vision_fill(vision, _png(gray), item, VISION_LABEL_FIELDS)
+        if not private:        # a page that can name a person is only ever stored blacked out
+            res.photo_jpeg = plain_photo(data)
+        item, cost = _vision_pack(vision, res.photo_jpeg, item, input_type, cfg, steps)
         res.rows = [_row(item, {}, input_type)]
     url = code.url if code else None
     for i, r in enumerate(res.rows):
@@ -282,8 +297,6 @@ def read_photo(data: bytes, input_type: str, cfg: dict[str, Any], *, vision: Vis
                  preprocess_steps=steps, template_id=res.template_id)
     res.cost_inr = cost
     res.redacted_png = _png(gray)
-    if input_type != "bill" and not private:        # a page that can name a person is only ever stored blacked out
-        res.photo_jpeg = plain_photo(data)
     res.latency_ms = int((time.perf_counter() - t0) * 1000)
     return res
 

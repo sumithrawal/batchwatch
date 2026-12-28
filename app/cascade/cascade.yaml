@@ -111,9 +111,17 @@ purchases:
     deskew: {enabled: true, types: [bill, carton]}
     highlight_mask: {enabled: true, types: [strip], threshold: 240, grow: 5, max_frac: 0.25}
     clahe: {enabled: true, types: [strip, carton], clip_limit: 2.0, tile: 8}
-  # Stage 2 for purchases is OFF until you choose a model and a budget: every upload would be a
-  # paid call. Set e.g. vision_model: meta/muse-ember-1.1 (a model id from vision.models above).
-  vision_model: null
+  # Stage 2 for strips and cartons (app/purchases/stage2.py). OFF: enabled: true makes a paid call that sends the photo to
+  # the model's provider, for every strip or carton whose batch is missing or read below batch_min_confidence.
+  stage2:
+    enabled: false
+    types: [strip, carton]
+    model: meta/muse-ember-1.1      # an id from vision.models above
+    batch_min_confidence: 0.80      # the screen's "hard to read" mark (views.UNSURE); uncalibrated, not tuned on photos
+    max_inr_per_photo: 0.50         # a request is sent only if its highest possible cost still fits
+    max_output_tokens: 8000         # hidden reasoning is billed as output; the provider stops here
+    reasoning_effort: low           # Ember's default is max (~5,000 output tokens per FUNSD form)
+    timeout_s: 60
   # Confidences are raw (uncalibrated) until labelled purchases exist to fit a calibrator on;
   # nothing is machine-accepted on them. Every purchase row goes to a person in Phase 12.
   # Stage A for bills (app/purchases/templates.py): cosine distance zones on CLIP image embeddings.

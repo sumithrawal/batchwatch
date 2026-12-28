@@ -13,6 +13,7 @@ from __future__ import annotations
 
 import base64
 import hashlib
+import io
 import json
 import time
 from collections.abc import Callable, Mapping, Sequence
@@ -21,6 +22,7 @@ from pathlib import Path
 from typing import Any
 
 import httpx
+from PIL import Image
 from pydantic import BaseModel, ConfigDict, Field, ValidationError, field_validator
 
 from .providers import ModelSpec, ProviderClient, ProviderError, VisionConfig, cost_inr, load_vision_config
@@ -47,10 +49,21 @@ class FieldAnswer(BaseModel):
         return str(v) if isinstance(v, (int, float)) and not isinstance(v, bool) else v
 
 
-def build_prompt(fields: Sequence[Mapping[str, Any]]) -> str:
+@dataclass(frozen=True)
+class Prompt:
+    """What the model is told it is looking at. The default is the scanned form of the FUNSD benchmark."""
+    version: str
+    system: str
+    intro: str
+
+
+FORM_PROMPT = Prompt(PROMPT_VERSION, SYSTEM, "Read the value written for each field below on this scanned form.")
+
+
+def build_prompt(fields: Sequence[Mapping[str, Any]], intro: str = FORM_PROMPT.intro) -> str:
     """Field names are the JSON keys (labels can repeat on a form, names can't)."""
     lines = [
-        "Read the value written for each field below on this scanned form.",
+        intro,
         "Return one JSON object with exactly these keys. For each key give",
         '{"value": the text exactly as written (not the label), or null if empty or unreadable,',
         ' "confidence": your probability from 0 to 1 that the value is exactly right}.',
@@ -136,8 +149,16 @@ class VisionStage:
 
     def __init__(self, spec: ModelSpec, cfg: VisionConfig, calibrator: Callable[[float], float] | None = None,
                  cache: ResponseCache | None = None, transport: httpx.BaseTransport | None = None,
-                 sleep: Callable[[float], None] = time.sleep) -> None:
+                 sleep: Callable[[float], None] = time.sleep, *, prompt: Prompt = FORM_PROMPT,
+                 max_output_tokens: int | None = None, reasoning_effort: str | None = None,
+                 max_inr: float | None = None) -> None:
+        """max_inr: the most one run() may cost; needs max_output_tokens, which the provider enforces."""
+        if max_inr is not None and not max_output_tokens:
+            raise ValueError("a cost cap needs max_output_tokens")
         self.spec, self.cfg, self.calibrator = spec, cfg, calibrator
+        self.prompt, self.max_inr, self.max_output_tokens = prompt, max_inr, max_output_tokens
+        # Only what is set goes in the request, so the benchmark's cached and recorded requests keep their keys.
+        self.extra = {k: v for k, v in (("max_tokens", max_output_tokens), ("reasoning_effort", reasoning_effort)) if v}
         self.cache = cache or ResponseCache(cfg.cache_dir)
         self.provider = ProviderClient(spec, cfg, transport, sleep)
         self.stats = CallStats()
@@ -149,7 +170,7 @@ class VisionStage:
     # ----- one request, answered from the cache if possible -----
     def _key(self, image: bytes, prompt: str, body: Mapping[str, Any]) -> str:
         params = {k: v for k, v in body.items() if k != "messages"}
-        return ResponseCache.key(image, SYSTEM + "\n\n" + prompt, self.spec.model, params)
+        return ResponseCache.key(image, self.prompt.system + "\n\n" + prompt, self.spec.model, params)
 
     def _post(self, image: bytes, prompt: str, body: dict[str, Any]) -> tuple[dict[str, Any], bool]:
         key = self._key(image, prompt, body)
@@ -169,7 +190,7 @@ class VisionStage:
         """Would run() be answered entirely from the cache? Makes no call."""
         if not fields:
             return True
-        prompt = build_prompt(fields)
+        prompt = build_prompt(fields, self.prompt.intro)
         body = self._body([], [f["name"] for f in fields])
         first = self.cache.get(self._key(image_png, prompt, body))
         if first is None:
@@ -181,29 +202,42 @@ class VisionStage:
         return True
 
     def _body(self, messages: list[dict[str, Any]], names: Sequence[str]) -> dict[str, Any]:
-        return {"model": self.spec.model, "messages": messages, "temperature": 0,
+        return {"model": self.spec.model, "messages": messages, "temperature": 0, **self.extra,
                 "response_format": {"type": "json_schema", "json_schema": {
                     "name": "form_fields", "strict": True, "schema": response_schema(names)}}}
 
-    def run(self, image_png: bytes, fields: Sequence[Mapping[str, Any]]) -> list[FieldResult]:
+    def worst_inr(self, image: bytes) -> float:
+        """The most one request with this image can cost: every allowed output token, and a high guess for the input.
+        Meta's docs: a ~1280 px image is 1,300-1,500 tokens, rising with resolution (about 1 per 800 px); 1 per 600 here."""
+        w, h = Image.open(io.BytesIO(image)).size
+        usage = {"prompt_tokens": 2000 + w * h / 600, "completion_tokens": self.max_output_tokens}
+        return cost_inr(usage, self.spec, self.cfg.usd_inr)
+
+    def run(self, image_png: bytes, fields: Sequence[Mapping[str, Any]], mime: str = "image/png") -> list[FieldResult]:
         fields = list(fields)
         if not fields:
             return []
         names = [f["name"] for f in fields]
-        prompt = build_prompt(fields)
+        prompt = build_prompt(fields, self.prompt.intro)
         image_part = {"type": "image_url",
-                      "image_url": {"url": "data:image/png;base64," + base64.b64encode(image_png).decode()}}
-        messages = [{"role": "system", "content": SYSTEM},
+                      "image_url": {"url": f"data:{mime};base64," + base64.b64encode(image_png).decode()}}
+        messages = [{"role": "system", "content": self.prompt.system},
                     {"role": "user", "content": [{"type": "text", "text": prompt}, image_part]}]
 
         notional = charged = 0.0
-        calls_used, any_hit = 0, False
+        calls_used, any_hit, tokens = 0, False, [0, 0]
         answers: dict[str, FieldAnswer] | None = None
         error: str | None = None
         try:
             for attempt in range(2):                  # first try + one retry on bad JSON
                 text_key = prompt if attempt == 0 else prompt + "\n\n" + RETRY_NOTE
-                data, hit = self._post(image_png, text_key, self._body(messages, names))
+                body = self._body(messages, names)
+                if (self.max_inr is not None and charged + self.worst_inr(image_png) > self.max_inr
+                        and self.cache.get(self._key(image_png, text_key, body)) is None):
+                    raise ProviderError("cost_cap", f"another request could pass ₹{self.max_inr:.2f} for this photo")
+                data, hit = self._post(image_png, text_key, body)
+                usage = data.get("usage") or {}
+                tokens = [tokens[0] + (usage.get("prompt_tokens") or 0), tokens[1] + (usage.get("completion_tokens") or 0)]
                 c = cost_inr(data.get("usage"), self.spec, self.cfg.usd_inr)
                 notional += c
                 charged += 0.0 if hit else c          # a cache hit makes no call and costs nothing
@@ -237,6 +271,7 @@ class VisionStage:
                 confidence=0.0 if field_error else min(1.0, max(0.0, conf)),
                 cost_inr=share_charged, stage=self.name, model=self.spec.id, error=field_error,
                 raw={"raw_confidence": raw_conf, "notional_cost_inr": share_notional,
-                     "cache_hit": any_hit, "calls": calls_used, "prompt_version": PROMPT_VERSION},
+                     "cache_hit": any_hit, "calls": calls_used, "prompt_version": self.prompt.version,
+                     "tokens_in": tokens[0], "tokens_out": tokens[1]},
             ))
         return results

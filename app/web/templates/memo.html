@@ -27,6 +27,7 @@
     {% if not lists.n %}<p class="problem">No alert lists are loaded, so nothing can be checked.</p>
     {% elif not it.row.batch_norm %}<p class="problem">Without a batch number this can't be checked. Type it from the pack.</p>
     {% elif it.unchecked %}<p class="problem">Not checked against the lists yet.</p>
+    {% elif it.ai_batch and not it.open and not it.confirmed %}<p class="problem">The AI model read this batch number and may be wrong. Compare it with the pack, then save to check the lists.</p>
     {% elif it.open %}{% for m in it.open %}<p class="flag"><a href="../review/{{ m.id }}">Compare with listed batch <span class="batch">{{ m.listed }}</span></a></p>{% endfor %}
     {% elif it.confirmed %}<p class="flag"><a href="../review/{{ it.confirmed[0].id }}">See the confirmed match</a></p>
     {% else %}<p class="result">Not found on the lists loaded so far{% if lists.month %} (up to {{ lists.month.strftime("%b %Y") }}){% endif %}. That doesn't prove the pack is genuine.</p>{% endif %}

@@ -313,6 +313,8 @@ def _memo_page(request: Request, conn: psycopg.Connection, user: auth.User, rows
     found = _all(conn, "SELECT m.id, m.purchase_id, m.tier, m.status, a.batch_raw AS listed FROM matches m JOIN quality_alerts a "
                        "ON a.id = m.alert_id WHERE m.purchase_id = ANY(%s) ORDER BY m.score DESC, m.id",
                  [r["id"] for r in rows])
+    seen = {r["purchase_id"] for r in _all(conn, "SELECT purchase_id FROM purchase_events WHERE purchase_id = ANY(%s) "
+                                                 "AND action IN ('checked', 'corrected')", [r["id"] for r in rows])}
     # WHY the watermark: if the list check failed after an upload, the screen must say so, never "not on the lists".
     done_up_to = matcher.last_watermark(conn, "purchases")
     lists = _all(conn, "SELECT count(*) AS n, max(alert_month) AS month FROM quality_alerts")[0]
@@ -324,16 +326,19 @@ def _memo_page(request: Request, conn: psycopg.Connection, user: auth.User, rows
             conf = (r["field_confidence"] or {}).get(name) or {}
             value = number(stored) if name in ("qty", "mrp") else stored or ""
             c = conf.get("confidence")
+            by_model = conf.get("path") == "vision" and r["id"] not in seen
             fields.append({
                 "name": f"{name}_{r['id']}", "key": name, "label": label,
                 "value": typed.get(f"{name}_{r['id']}", "") if typed is not None else value,
                 "error": (errors or {}).get(r["id"], {}).get(name),
                 "hint": typed_hint(typed.get(f"{name}_{r['id']}", "") if typed is not None else value) if name == "batch" else "",
                 "note": "Not read from the photo" if value == "" and name in ("product", "batch", "exp") else
+                        "Read by the AI model, compare it with the pack" if by_model else
                         "Hard to read, compare it with the pack" if c is not None and c < UNSURE else "",
             })
         mine = [m for m in found if m["purchase_id"] == r["id"]]
-        items.append({"row": r, "fields": fields, "unchecked": bool(r["batch_norm"]) and r["id"] > done_up_to and not mine,
+        items.append({"row": r, "fields": fields, "ai_batch": r["read_path"] == "vision" and r["id"] not in seen,
+                      "unchecked": bool(r["batch_norm"]) and r["id"] > done_up_to and not mine,
                       "open": [m for m in mine if m["status"] == "pending" and m["tier"] != "weak"],
                       "weak": [m for m in mine if m["status"] == "pending" and m["tier"] == "weak"],
                       "confirmed": [m for m in mine if m["status"] == "confirmed"]})
