@@ -11,6 +11,7 @@ from psycopg.rows import dict_row
 
 from app import main
 from app.alerts import normalise
+from app.auth import User, api_user
 from app.db import get_conn
 from app.purchases import api, pipeline, store
 from scripts.synth_purchases import SHOPS, _item, bill, pdf_invoice
@@ -87,6 +88,7 @@ def client(test_db_url, tmp_path, monkeypatch):
             yield c
     cfg = pipeline.load_purchase_config()
     main.app.dependency_overrides[get_conn] = conn
+    main.app.dependency_overrides[api_user] = lambda: User(1, "Reviewer A")
     main.app.dependency_overrides[api.get_reader] = lambda: (lambda d, k: pipeline.read_upload(d, k, cfg))
     yield TestClient(main.app)
     main.app.dependency_overrides.clear()

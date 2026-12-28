@@ -1,5 +1,5 @@
 """Review matches: GET /matches?status=pending, GET /matches/{id}, GET /matches/{id}/crop,
-POST /matches/{id}/decision. Localhost only, no login: the decision names its reviewer.
+POST /matches/{id}/decision. Needs an API token (app/auth.py): the reviewer is whoever the token belongs to.
 
 Every decision writes a match_events row (append-only, with a snapshot of both rows) in the same
 transaction as the status change, so the status can never change without its record.
@@ -17,9 +17,10 @@ from fastapi.responses import FileResponse
 from psycopg.rows import dict_row
 from pydantic import BaseModel, Field, field_validator
 
+from app.auth import User, api_user
 from app.db import get_conn
 
-router = APIRouter(prefix="/matches", tags=["matches"])
+router = APIRouter(prefix="/matches", tags=["matches"], dependencies=[Depends(api_user)])
 
 SAFETY = "Don't stop a prescribed medicine on your own; show this to your pharmacist or doctor."
 STORE_ROOT = Path("uploads/purchases")
@@ -34,9 +35,11 @@ EVENT = {"confirm": "confirmed", "reject": "rejected", "reopen": "reopened"}
 class Decision(BaseModel):
     action: Literal["confirm", "reject", "reopen"]
     reason: str = Field(min_length=3, max_length=2000)
-    actor: str = Field(min_length=1, max_length=100, description="who decides (no login yet)")
+    # The login decides who the reviewer is. A name sent here is only checked against it, so that a caller holding
+    # someone else's token is told, instead of a decision being recorded under the wrong name.
+    actor: str | None = Field(None, max_length=100, description="optional; must be the token's own name")
 
-    @field_validator("reason", "actor")
+    @field_validator("reason")
     @classmethod
     def _not_blank(cls, v: str) -> str:
         if not v.strip():
@@ -128,11 +131,18 @@ def get_crop(match_id: int, conn: psycopg.Connection = Depends(get_conn)):
 
 
 @router.post("/{match_id}/decision")
-def decide(match_id: int, d: Decision, conn: psycopg.Connection = Depends(get_conn)):
+def decide(match_id: int, d: Decision, conn: psycopg.Connection = Depends(get_conn), user: User = Depends(api_user)):
+    if d.actor is not None and d.actor.strip().lower() != user.name.lower():
+        raise HTTPException(422, f"this token belongs to {user.name}; the decision names someone else")
+    return record_decision(conn, match_id, d.action, d.reason, user.name)
+
+
+def record_decision(conn: psycopg.Connection, match_id: int, action: str, reason: str, actor: str) -> dict[str, Any]:
+    """The only way a person's decision is written (API and phone screen): status and event in one transaction."""
     m = _load(conn, match_id, lock=True)
-    allowed, new = TRANSITIONS[d.action]
+    allowed, new = TRANSITIONS[action]
     if m["status"] not in allowed:
-        raise HTTPException(409, f"cannot {d.action} a {m['status']} match")
+        raise HTTPException(409, f"cannot {action} a {m['status']} match")
     with conn.cursor() as cur:
         cur.execute("UPDATE matches SET status = %s WHERE id = %s", (new, match_id))
         cur.execute(
@@ -143,6 +153,6 @@ def decide(match_id: int, d: Decision, conn: psycopg.Connection = Depends(get_co
                                                                      'status_before', %s::text))
                FROM matches m JOIN purchases p ON p.id = m.purchase_id JOIN quality_alerts a ON a.id = m.alert_id
                WHERE m.id = %s""",
-            (d.actor, EVENT[d.action], d.reason, m["status"], match_id))
+            (actor, EVENT[action], reason, m["status"], match_id))
     conn.commit()
     return _view(conn, _load(conn, match_id))
