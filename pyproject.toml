@@ -12,7 +12,8 @@ Changelog = "https://github.com/sumithrawal/batchwatch/blob/main/CHANGELOG.md"
 # CI runs `ruff check .` with these rules.
 [tool.ruff]
 line-length = 130
-extend-exclude = ["mlruns", "data", "uploads"]
+# .claude/skills/webapp-testing is an unmodified third-party copy.
+extend-exclude = ["mlruns", "data", "uploads", ".claude/skills/webapp-testing"]
 
 [tool.ruff.lint]
 # E/W pycodestyle, F pyflakes (unused names, undefined names), I import order, B bugbear (likely bugs).
