@@ -15,7 +15,7 @@ from app.alerts import normalise
 from app.auth import User, api_user
 from app.db import get_conn
 from app.purchases import api, pipeline, store
-from scripts.synth_purchases import SHOPS, _item, bill, pdf_invoice
+from scripts.synth_purchases import SHOPS, _item, bill, pdf_invoice, strip_or_carton
 
 MIGRATION = Path("db/migrations/005_purchases.sql")
 
@@ -82,10 +82,13 @@ def test_save_is_idempotent_and_stores_only_the_redacted_page(conn, tmp_path):
 
 def test_strip_keeps_the_colour_photo_and_a_bill_never_does(conn, tmp_path):
     cfg = pipeline.load_purchase_config()
+    img, _ = strip_or_carton("strip", random.Random(8))
+    pack = pipeline.read_upload(cv2.imencode(".png", img)[1].tobytes(), "strip", cfg)
+    assert pack.photo_jpeg.startswith(b"\xff\xd8")
     data, _ = _bill_png()
     bill = pipeline.read_upload(data, "bill", cfg)
     strip = pipeline.read_upload(data, "strip", cfg)
-    assert bill.photo_jpeg is None and strip.photo_jpeg.startswith(b"\xff\xd8")
+    assert bill.photo_jpeg is None and strip.photo_jpeg is None
     store.save(conn, bill, tmp_path)
     page = (tmp_path / f"{bill.photo_sha256}.png").read_bytes()
     store.save(conn, strip, tmp_path)                   # the same photo again, now called a strip

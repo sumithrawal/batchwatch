@@ -214,6 +214,22 @@ def _vision_bill(vision: VisionLike | None, png: bytes, header: dict[str, rt.Rea
 
 
 # ---------- photos ----------
+def _redact_pack(data: bytes, gray: np.ndarray, lines: list[rt.Line], cfg: dict[str, Any]) -> tuple[np.ndarray, int, bool]:
+    """(page to keep, lines blacked out, True if the colour photo must not be kept) for a strip or carton.
+
+    The photo is also read with the bill's own steps (perspective, deskew), so a bill added as a strip gets the redaction
+    a bill gets. If either reading names a person, or the photo has a bill's items table, only a blacked-out page is kept.
+    """
+    as_bill = preprocess_photo(data, "bill", cfg.get("preprocess", {}), 0.0).gray
+    bill_lines = rt.ocr_lines(as_bill)
+    _, _, table_y = rt.read_bill(bill_lines)
+    pack_names = [ln for ln in lines if rt.names_a_person(ln)]
+    bill_names = [ln for ln in bill_lines if rt.names_a_person(ln)]
+    if table_y is not None or len(bill_names) > len(pack_names):
+        return *rt.redact_people(as_bill, bill_names), True
+    return *rt.redact_people(gray, pack_names), bool(pack_names)
+
+
 def read_photo(data: bytes, input_type: str, cfg: dict[str, Any], *, vision: VisionLike | None = None,
                memory: Any = None) -> PurchaseRead:
     t0 = time.perf_counter()
@@ -233,9 +249,10 @@ def read_photo(data: bytes, input_type: str, cfg: dict[str, Any], *, vision: Vis
         res.latency_ms = int((time.perf_counter() - t0) * 1000)
         return res
     elif input_type == "bill":
-        lines = rt.ocr_lines(gray) if prep.readable else []
+        seen = rt.ocr_lines(gray)               # too blurry to read, but a QR code was: still look for names to black out
+        lines = seen if prep.readable else []
         header, items, table_y = rt.read_bill(lines)
-        gray, res.redacted_lines = rt.redact_people(gray, lines, table_y)
+        gray, res.redacted_lines = rt.redact_people(gray, seen, table_y)
         steps.append(f"redact {res.redacted_lines} line(s)")
         if memory is not None:
             # Stage A: which registered pharmacy layout is this? A reuse hit supplies the shop's
@@ -250,7 +267,12 @@ def read_photo(data: bytes, input_type: str, cfg: dict[str, Any], *, vision: Vis
         header, items, cost = _vision_bill(vision, png, header, items)
         res.rows = [_row(it, header, input_type) for it in items] or [{**_row({}, header, input_type)}]
     else:
-        lines = rt.ocr_lines(gray) if prep.readable else []
+        seen = rt.ocr_lines(gray)
+        page, res.redacted_lines, private = _redact_pack(data, gray, seen, cfg)
+        steps.append(f"redact {res.redacted_lines} line(s)" + (", colour photo not kept" if private else ""))
+        # WHY: the product is the tallest line, so a name line left in here could be stored as the product.
+        lines = [ln for ln in seen if not rt.names_a_person(ln)] if prep.readable else []
+        gray = page
         item = {**rt.read_label(lines), **qr_items}        # QR wins over OCR where both read a field
         item, cost = _vision_fill(vision, _png(gray), item, VISION_LABEL_FIELDS)
         res.rows = [_row(item, {}, input_type)]
@@ -260,7 +282,7 @@ def read_photo(data: bytes, input_type: str, cfg: dict[str, Any], *, vision: Vis
                  preprocess_steps=steps, template_id=res.template_id)
     res.cost_inr = cost
     res.redacted_png = _png(gray)
-    if input_type != "bill":        # a bill can name the patient: only its blacked-out page is ever stored
+    if input_type != "bill" and not private:        # a page that can name a person is only ever stored blacked out
         res.photo_jpeg = plain_photo(data)
     res.latency_ms = int((time.perf_counter() - t0) * 1000)
     return res
