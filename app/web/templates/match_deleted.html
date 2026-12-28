@@ -1,0 +1,11 @@
+{% extends "base.html" %}{% set here = "review" %}
+{% block title %}Purchase deleted{% endblock %}
+{% block main %}
+<p class="top"><span>No. <b class="serial">{{ "%05d"|format(p.id) }}</b></span></p>
+<h1>Purchase deleted</h1>
+<p>{{ message }}</p>
+<h2>Record</h2>
+<ol class="log">
+{% for e in events %}<li><time datetime="{{ e.at.isoformat() }}">{{ e.at|when }}</time> <span>{{ "BatchWatch" if e.actor.startswith("matcher:") else e.actor }} {{ {"proposed": "found this match", "confirmed": "confirmed it", "rejected": "rejected it", "reopened": "reopened it"}[e.action] }}</span></li>{% endfor %}
+</ol>
+{% endblock %}

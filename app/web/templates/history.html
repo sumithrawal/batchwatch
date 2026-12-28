@@ -2,13 +2,14 @@
 {% block title %}History{% endblock %}
 {% block main %}
 <h1>History</h1>
+{% if deleted %}<p class="done" role="status">The purchase was deleted.</p>{% endif %}
 {% if rows %}
 <ol class="log">
 {% for r in rows %}
 <li><time datetime="{{ r.at.isoformat() }}">{{ r.at|when }}</time>
-  <span>{{ "BatchWatch" if r.actor.startswith("matcher:") else r.actor }} {{ {"uploaded": "added", "checked": "checked the fields of", "corrected": "corrected", "proposed": "found a possible match for", "confirmed": "confirmed a match for", "rejected": "rejected a match for", "reopened": "reopened a match for"}[r.action] }}
-  <a href="{% if r.match_id %}review/{{ r.match_id }}{% else %}memos/{{ r.purchase_id }}{% endif %}">{{ r.product_raw or "a medicine" }}, No. {{ "%05d"|format(r.purchase_id) }}</a></span>{% if r.reason %}<span class="change">{{ r.reason }}</span>{% endif %}
-  {% for name, c in r.changes.items() %}<span class="change">{{ labels[name] }}: <del>{{ c.old or "blank" }}</del> to <ins>{{ c.new or "blank" }}</ins></span>{% endfor %}
+  <span>{{ "BatchWatch" if r.actor.startswith("matcher:") else r.actor }} {{ {"uploaded": "added", "checked": "checked the fields of", "corrected": "corrected", "proposed": "found a possible match for", "confirmed": "confirmed a match for", "rejected": "rejected a match for", "reopened": "reopened a match for", "deleted": "deleted"}[r.action] }}
+  {% if r.deleted %}{{ "purchase" if r.action == "deleted" else "a purchase since deleted," }} No. {{ "%05d"|format(r.purchase_id) }}{% else %}<a href="{% if r.match_id %}review/{{ r.match_id }}{% else %}memos/{{ r.purchase_id }}{% endif %}">{{ r.product_raw or "a medicine" }}, No. {{ "%05d"|format(r.purchase_id) }}</a>{% endif %}</span>{% if r.reason %}<span class="change">{{ why.get(r.reason, r.reason) }}</span>{% endif %}
+  {% for name, c in r.changes.items() if not r.deleted %}<span class="change">{{ labels[name] }}: <del>{{ c.old or "blank" }}</del> to <ins>{{ c.new or "blank" }}</ins></span>{% endfor %}
 </li>
 {% endfor %}
 </ol>

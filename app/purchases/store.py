@@ -34,8 +34,14 @@ def renormalise(row: dict[str, Any]) -> dict[str, Any]:
     return out
 
 
+def lock_photo(conn: psycopg.Connection, sha: str) -> None:
+    """One upload or deletion of a photo at a time, so a deletion can't remove the file of a fresh upload."""
+    conn.execute("SELECT pg_advisory_xact_lock(hashtext(%s))", (f"batchwatch-photo-{sha}",))
+
+
 def save(conn: psycopg.Connection, read: PurchaseRead, store_dir: Path | None = None) -> list[int]:
     """Insert all rows of one upload; re-uploading the same file returns the existing ids."""
+    lock_photo(conn, read.photo_sha256)
     stored = None
     if read.redacted_png is not None:
         store_dir = store_dir or STORE_DIR       # looked up here, not in the signature, so tests can point it elsewhere

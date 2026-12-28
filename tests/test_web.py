@@ -89,7 +89,7 @@ def _fields(pid, **kw):
 def test_every_page_needs_a_sign_in(phone):
     stranger = TestClient(main.app, follow_redirects=False)
     pages = [r.path for r in views.router.routes if "GET" in r.methods and r.path not in ("/", "/app", "/app/login")]
-    assert len(pages) == 7
+    assert len(pages) == 8
     for path in pages:
         r = stranger.get(re.sub(r"{\w+}", "1", path))
         assert r.status_code == 303 and r.headers["location"].endswith("login"), path
@@ -126,7 +126,7 @@ def test_sign_out_ends_the_session(phone):
 def test_every_post_is_refused_without_its_csrf_token(phone):
     _upload(phone)
     posts = [r.path for r in views.router.routes if "POST" in r.methods]
-    assert len(posts) == 6
+    assert len(posts) == 7
     other = Phone(phone.url)
     other.sign_in()
     foreign = _token(other.get("/app/add").text)                            # a real token, but of another session
@@ -142,7 +142,8 @@ def test_every_post_is_refused_without_its_csrf_token(phone):
 
 def test_every_form_on_every_page_carries_a_token(phone):
     _upload(phone)
-    pages = ["/app/add", "/app/review", "/app/review/1", "/app/memos/1", "/app/history", "/app/nothing-here"]
+    pages = ["/app/add", "/app/review", "/app/review/1", "/app/memos/1", "/app/memos/1/delete", "/app/history",
+             "/app/nothing-here"]
     for html in [phone.get(p).text for p in pages] + [TestClient(main.app).get("/app/login").text]:
         forms = re.findall(r'<form method="post".*?</form>', html, re.S)
         assert len(forms) == html.count("<form") and all('name="csrf" value="' in f for f in forms)
@@ -163,7 +164,7 @@ def test_everything_works_behind_a_path_prefix(phone):
     assert _upload(p).url.path == "/proxy/8000/app/memos/1"
     assert p.post("/app/review/1", {"action": "reject", "note": "not it", "batch_seen": "EXL24O17"}).url.path \
         == "/proxy/8000/app/review/1"
-    for page in ("/app/add", "/app/review", "/app/review/1", "/app/memos/1", "/app/history"):
+    for page in ("/app/add", "/app/review", "/app/review/1", "/app/memos/1", "/app/memos/1/delete", "/app/history"):
         html = p.get(page).text
         assert not re.findall(r'(?:src|href|action|hx-post)="/', html), page
         for link in set(re.findall(r'(?:src|href)="([^"#]+)"', html)) - {"data:,"}:

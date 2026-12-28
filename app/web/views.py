@@ -30,6 +30,7 @@ from app.db import get_conn
 from app.matching import api as matches
 from app.matching import matcher
 from app.purchases import api as purchases
+from app.purchases import delete as deletion
 from app.purchases import fix
 
 HERE = Path(__file__).parent
@@ -282,6 +283,8 @@ def _memo(conn: psycopg.Connection, purchase_id: int) -> list[dict[str, Any]]:
     rows = _all(conn, "SELECT p.* FROM purchases p JOIN purchases q USING (photo_sha256) WHERE q.id = %s ORDER BY p.line_no",
                 purchase_id)
     if not rows:
+        if _all(conn, "SELECT 1 FROM purchase_deletions WHERE purchase_id = %s", purchase_id):
+            raise HTTPException(410, "This purchase was deleted. Only its number, who deleted it, when and why are kept.")
         raise HTTPException(404, "There is no purchase with this number.")
     return rows
 
@@ -337,8 +340,11 @@ def save_memo(request: Request, purchase_id: int, p: Posted = Depends(posted),
             errors[r["id"]] = bad
     if errors:
         return _memo_page(request, conn, p.user, rows, 422, typed=p.form, errors=errors)
-    for rid, values in parsed.items():
-        fix.save(conn, rid, values, p.user.name)
+    try:
+        for rid, values in parsed.items():
+            fix.save(conn, rid, values, p.user.name)
+    except fix.Deleted:
+        raise HTTPException(410, "This purchase was deleted while the page was open. Nothing was saved.") from None
     conn.commit()                                   # the corrections, their log and their new matches, all at once
     return go(request, f"memos/{purchase_id}?saved=1")
 
@@ -349,6 +355,29 @@ def check_memo(request: Request, purchase_id: int, p: Posted = Depends(posted),
     _memo(conn, purchase_id)
     matcher.run(conn, "purchases")
     return go(request, f"memos/{purchase_id}")
+
+
+def _delete_page(request: Request, conn: psycopg.Connection, user: auth.User, rows: list[dict[str, Any]], status: int = 200,
+                 **ctx: Any) -> Response:
+    confirmed = _all(conn, "SELECT 1 FROM matches WHERE status = 'confirmed' AND purchase_id = ANY(%s)", [r["id"] for r in rows])
+    return page(request, "delete.html", status, user=user, pending=_pending(conn), rows=rows, first=rows[0],
+                confirmed=bool(confirmed), reasons=deletion.REASONS, safety=matches.SAFETY, **ctx)
+
+
+@router.get("/app/memos/{purchase_id}/delete")
+def delete_page(request: Request, purchase_id: int, user: auth.User = Depends(signed_in),
+                conn: psycopg.Connection = Depends(get_conn)) -> Response:
+    return _delete_page(request, conn, user, _memo(conn, purchase_id))
+
+
+@router.post("/app/memos/{purchase_id}/delete")
+def delete_memo(request: Request, purchase_id: int, p: Posted = Depends(posted),
+                conn: psycopg.Connection = Depends(get_conn)) -> Response:
+    rows = _memo(conn, purchase_id)
+    if p.text("reason") not in deletion.REASONS:
+        return _delete_page(request, conn, p.user, rows, 422, error="Choose a reason. Nothing has been deleted.")
+    deletion.delete(conn, purchase_id, p.user.name, p.text("reason"))
+    return go(request, "history?deleted=1")
 
 
 @router.get("/app/memos/{purchase_id}/photo")
@@ -382,6 +411,9 @@ def _match_page(request: Request, conn: psycopg.Connection, user: auth.User, mat
     m = matches._load(conn, match_id)
     events = _all(conn, "SELECT actor, action, reason, at FROM match_events WHERE match_id = %s ORDER BY at, id", match_id)
     p, a = m["purchase"], m["alert"]
+    if m["status"] == "purchase_deleted":
+        return page(request, "match_deleted.html", status, user=user, pending=_pending(conn), p=p, events=events,
+                    message=matches.message(m["status"], a))
     mine, listed = compare(p["batch_raw"], a["batch_raw"])
     was = m["reasons"]["batch"]["purchase"]
     return page(request, "match.html", status, user=user, pending=_pending(conn), m=m, p=p, a=a, events=events, mine=mine,
@@ -434,14 +466,17 @@ def history(request: Request, older: int = 0, user: auth.User = Depends(signed_i
     rows = _all(conn, """
         SELECT * FROM (
             SELECT e.at, e.id, e.actor, e.action, NULL AS reason, e.changes, e.purchase_id, NULL::bigint AS match_id,
-                   p.product_raw
+                   p.product_raw, p.deleted
             FROM purchase_events e JOIN purchases p ON p.id = e.purchase_id
             UNION ALL
-            SELECT e.at, e.id, e.actor, e.action, e.reason, '{}'::jsonb, m.purchase_id, m.id, p.product_raw
-            FROM match_events e JOIN matches m ON m.id = e.match_id JOIN purchases p ON p.id = m.purchase_id) h
+            SELECT e.at, e.id, e.actor, e.action, e.reason, '{}'::jsonb, m.purchase_id, m.id, p.product_raw, p.deleted
+            FROM match_events e JOIN matches m ON m.id = e.match_id JOIN purchases p ON p.id = m.purchase_id
+            UNION ALL
+            SELECT d.deleted_at, d.purchase_id, d.deleted_by, 'deleted', d.reason, '{}'::jsonb, d.purchase_id, NULL, NULL, true
+            FROM purchase_deletions d) h
         ORDER BY at DESC, id DESC LIMIT %s OFFSET %s""", PER_PAGE + 1, older * PER_PAGE)
     return page(request, "history.html", user=user, pending=_pending(conn), rows=rows[:PER_PAGE], older=older,
-                more=len(rows) > PER_PAGE, labels=LABELS)
+                more=len(rows) > PER_PAGE, labels=LABELS, why=deletion.REASONS, deleted="deleted" in request.query_params)
 
 
 # ---------- wiring ----------

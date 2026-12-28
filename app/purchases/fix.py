@@ -23,6 +23,9 @@ FIELDS = {"product": "product_raw", "batch": "batch_raw", "exp": "exp_raw", "qty
 MATCH_KEYS = ("batch_norm", "product_norm", "exp_date")     # what the matcher compares
 LIMIT = Decimal("99999999.99")                              # numeric(10, 2)
 
+class Deleted(Exception):
+    """The purchase was deleted while its page was open."""
+
 
 def parse(form: dict[str, str]) -> tuple[dict[str, Any], dict[str, str]]:
     """(column values, errors by form name). Blank means "not known" and is stored as NULL."""
@@ -58,6 +61,8 @@ def save(conn: psycopg.Connection, purchase_id: int, values: dict[str, Any], act
     """Apply one row's values. Does not commit: the caller commits every row of the photo at once."""
     with conn.cursor(row_factory=dict_row) as cur:
         old = cur.execute("SELECT * FROM purchases WHERE id = %s FOR UPDATE", (purchase_id,)).fetchone()
+        if old["deleted"]:
+            raise Deleted
         changed = {name: col for name, col in FIELDS.items() if values[col] != old[col]}
         if not changed:
             cur.execute("INSERT INTO purchase_events (purchase_id, actor, action) VALUES (%s, %s, 'checked')",

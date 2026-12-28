@@ -125,4 +125,6 @@ def get_purchase(purchase_id: int, conn: psycopg.Connection = Depends(get_conn))
     row = store.get(conn, purchase_id)
     if row is None:
         raise HTTPException(404, "no such purchase")
+    if row["deleted"]:
+        raise HTTPException(410, "this purchase was deleted")
     return _out(row)

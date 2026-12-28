@@ -62,6 +62,8 @@ button { font: inherit; cursor: pointer; touch-action: manipulation }
   background: var(--ink); color: #fff; font-size: 20px; text-align: center; text-decoration: none;
 }
 .main.reject, .main.reopen { background: transparent; color: var(--ink) }
+.main.danger { background: var(--red); border-color: var(--red) }
+.apart { margin-top: 40px }
 .main:active { transform: translateY(1px) }
 .main:disabled { opacity: .75; cursor: progress }
 .plain { min-height: 44px; padding: 0 4px; border: 0; background: none; color: inherit; text-decoration: underline; text-underline-offset: 3px }
