@@ -33,14 +33,28 @@ is a description of the design, not a legal opinion.
 
 ## Delete on request
 
-1. Delete the photo: `uploads/purchases/<sha>.png`. This always works.
-2. **Known gap:** the rows cannot be deleted simply. Since v1.2.0 every upload has a row in `purchase_events`, which is
-   append-only and references the purchase; before that, only purchases with a match were affected. `match_events` is append-only (a trigger
-   blocks UPDATE and DELETE), its evidence snapshot holds a copy of the purchase row (product, batch, expiry,
-   shop; no names), and `matches` references the purchase. Deleting them today needs a database owner to drop
-   the triggers for one transaction. There is no endpoint for this yet. Before anyone else's data is stored, a
-   documented erasure path is needed, for example replacing the snapshot with a tombstone event.
-3. Evaluation photos: delete the file from `data/photos/` and its line from `data/labels/`.
+Open the purchase on the phone screen, tap **Delete this purchase**, choose a reason, and confirm with the button of the
+same name. All medicines read from that photo go together, because they share the photo. It can't be undone.
+
+| what | after deleting |
+|---|---|
+| the purchase's fields, the shop, invoice, QR text and the photo's hash | removed; an empty row keeps the number and the time it was added |
+| the stored photo | file removed. There are no separate crop files: `/matches/{id}/crop` serves this photo, and now answers 404 |
+| linked matches | status `purchase_deleted`, out of the review queue. The reasons and the link to the listed medicine are removed, since that would tell which medicine was bought |
+| the logs (`match_events`, `purchase_events`) | who did what and when stays. Snapshots, old and new values, and typed reasons are blanked |
+| the tombstone (`purchase_deletions`) | number, who deleted it, when, and a reason from a fixed list, so no content can be typed into it |
+
+- The tombstone table is append-only. The two logs still refuse every change except this blanking, and only for a purchase
+  that has a tombstone; a database trigger enforces it (migration 009).
+- If the photo can't be removed, nothing is deleted and an error is shown.
+- The same photo can be added again later; it becomes a new purchase.
+
+**What this does not reach:**
+
+1. **Database leftovers.** Postgres keeps old row versions on disk until its routine vacuum, and its write-ahead log for a
+   while. The deleted file's blocks stay on the disk until they are overwritten.
+2. **Copies made outside BatchWatch:** disk snapshots, database dumps, and photos saved elsewhere (including the phone).
+3. **Evaluation photos:** delete the file from `data/photos/` and its line from `data/labels/`.
 
 ## Regulator content
 

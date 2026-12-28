@@ -22,6 +22,7 @@ Other account commands: `passwd`, `disable`, `enable`, `list`, and `token` (a be
 | `app/login` | name and password; 5 wrong passwords lock the name for 15 minutes |
 | `app/add` | photo or PDF, then strip / carton / bill / PDF invoice. A blurry photo answers "Take it again" and stores nothing |
 | `app/memos/{id}` | one upload as a memo: the photo above, every medicine's fields below. Saving logs the change and checks the lists again |
+| `app/memos/{id}/delete` | lists what will be removed, asks why, then **Delete this purchase** (`docs/privacy.md`) |
 | `app/review` | pending matches, strong and possible; weak on request |
 | `app/review/{id}` | your batch beside the listed one, differing characters marked; confirm, reject or reopen with a reason |
 | `app/history` | uploads, corrections and decisions, newest first, with who and when |

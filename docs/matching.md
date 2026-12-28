@@ -18,6 +18,9 @@ Correcting a purchase calls `matcher.rematch`: new pairs are proposed, pending o
 (logged) only if the batch or product changed and the pair isn't weak, and confirmed ones left alone. A pending match the
 new batch no longer supports stays, for a person to reject.
 
+When a purchase is deleted on request, its matches become `purchase_deleted` (final: no decision is accepted) with no
+reasons and no alert, and their snapshots are blanked (migration 009, `docs/privacy.md`).
+
 ## 1. Tables (migration 006)
 
 - **`matches`**: one row per (purchase, alert) pair, unique. It holds the tier, a score (for ordering only), reasons

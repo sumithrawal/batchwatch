@@ -12,8 +12,9 @@ Format: one entry per release, newest first. Numbers come from `reports/`; each 
   account: `docker exec -it formlens-api-1 python -m scripts.users add NAME`.
 - Correcting a batch or product checks the lists again at once; a rejected match can reopen, a confirmed one never changes.
 - Uploads are recognised by their first bytes, and stored photos carry no EXIF or GPS.
-- Because every upload is now logged append-only, purchase rows can't be deleted simply (`docs/privacy.md`).
-- Requirements R31-R35 are new. Tests: 475 before, 530 after.
+- Delete a purchase on request, from its page: fields, photo and every copy in the logs are removed, its matches become
+  `purchase_deleted`, and an append-only tombstone keeps the number, who, when and why (migration 009, `docs/privacy.md`).
+- Requirements R31-R36 are new. Tests: 475 before, 543 after.
 
 ## v1.1.0 (2026-12-26): BatchWatch only
 
