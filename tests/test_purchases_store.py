@@ -4,6 +4,7 @@ import re
 from pathlib import Path
 
 import cv2
+import numpy as np
 import psycopg
 import pytest
 from fastapi.testclient import TestClient
@@ -77,6 +78,43 @@ def test_save_is_idempotent_and_stores_only_the_redacted_page(conn, tmp_path):
     assert [f.name for f in files] == [f"{read.photo_sha256}.png"] and files[0].read_bytes() == read.redacted_png
     with pytest.raises(psycopg.errors.CheckViolation):
         conn.execute("INSERT INTO purchases (photo_sha256, input_type, read_path) VALUES (%s, 'bill', 'guess')", ("a" * 64,))
+
+
+def test_strip_keeps_the_colour_photo_and_a_bill_never_does(conn, tmp_path):
+    cfg = pipeline.load_purchase_config()
+    data, _ = _bill_png()
+    bill = pipeline.read_upload(data, "bill", cfg)
+    strip = pipeline.read_upload(data, "strip", cfg)
+    assert bill.photo_jpeg is None and strip.photo_jpeg.startswith(b"\xff\xd8")
+    store.save(conn, bill, tmp_path)
+    page = (tmp_path / f"{bill.photo_sha256}.png").read_bytes()
+    store.save(conn, strip, tmp_path)                   # the same photo again, now called a strip
+    assert [f.name for f in tmp_path.iterdir()] == [f"{bill.photo_sha256}.png"]
+    assert (tmp_path / f"{bill.photo_sha256}.png").read_bytes() == page
+
+
+def test_a_bill_first_added_as_a_strip_loses_its_colour_photo_when_added_as_a_bill(conn, tmp_path):
+    row = {"line_no": 1, "read_path": "manual", "field_confidence": {}, "preprocess_steps": []}
+    png = pipeline._png(np.zeros((9, 9), np.uint8))
+    strip = pipeline.PurchaseRead("c" * 64, "strip", [{**row, "input_type": "strip"}], redacted_png=png,
+                                  photo_jpeg=b"\xff\xd8 name")
+    bill = pipeline.PurchaseRead("c" * 64, "bill", [{**row, "input_type": "bill"}], redacted_png=png)
+    ids = store.save(conn, strip, tmp_path)
+    assert store.save(conn, bill, tmp_path) == ids
+    assert [f.name for f in tmp_path.iterdir()] == ["c" * 64 + ".png"]
+    assert store.get(conn, ids[0])["stored_image"].endswith(".png")
+
+
+def test_adding_a_photo_again_replaces_an_old_grey_copy(conn, tmp_path):
+    """Purchases saved before v1.4 hold the processed grey page: the same photo again brings the colour one."""
+    row = {"line_no": 1, "input_type": "strip", "read_path": "manual", "field_confidence": {}, "preprocess_steps": []}
+    old = pipeline.PurchaseRead("d" * 64, "strip", [row], redacted_png=pipeline._png(np.zeros((9, 9), np.uint8)))
+    ids = store.save(conn, old, tmp_path)
+    assert store.get(conn, ids[0])["stored_image"].endswith(".png")
+    new = pipeline.PurchaseRead("d" * 64, "strip", [row], redacted_png=old.redacted_png, photo_jpeg=b"\xff\xd8 colour")
+    assert store.save(conn, new, tmp_path) == ids
+    assert [f.name for f in tmp_path.iterdir()] == ["d" * 64 + ".jpg"]
+    assert store.get(conn, ids[0])["stored_image"] == str(tmp_path / ("d" * 64 + ".jpg"))
 
 
 @pytest.fixture

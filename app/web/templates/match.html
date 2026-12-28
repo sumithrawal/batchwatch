@@ -34,7 +34,7 @@
   </tbody>
 </table>
 <p>{% if differs %}The marked characters differ. Letters and digits like O and 0 are easy to misread, so look at the pack itself.{% else %}The batch reads the same, but a photo can be misread.{% if alike %} Look closely at these characters on the pack: {% for a, b in alike %}<span class="batch">{{ a }}</span> could be <span class="batch">{{ b }}</span>{{ ", " if not loop.last else "." }}{% endfor %}{% else %} Check that the pack says the same.{% endif %}{% endif %}</p>
-{% if p.stored_image %}<a class="photo" href="../memos/{{ p.id }}/photo"><img src="../memos/{{ p.id }}/photo?small=1" alt="The saved photo of this purchase" width="560" height="280"><span>Open the full photo</span></a>{% endif %}
+{% if size %}<a class="photo" href="../memos/{{ p.id }}/zoom"><img src="../memos/{{ p.id }}/photo?small=1" alt="The saved photo of this purchase" width="{{ size[0] }}" height="{{ size[1] }}"><span>Tap to zoom</span></a>{% endif %}
 <p class="safety">{{ message }}</p>
 {% if m.status == "pending" %}
 {{ choice("confirm", "Yes, it is the listed batch", "Confirm the match") }}

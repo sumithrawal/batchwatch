@@ -1,0 +1,8 @@
+{% extends "base.html" %}{% set here = "" %}
+{% block title %}Photo of memo {{ first.id }}{% endblock %}
+{% block main %}
+<p class="top"><span>No. <b class="serial">{{ "%05d"|format(first.id) }}</b></span> <a href="../{{ first.id }}">Back to the purchase memo</a></p>
+<h1>Photo</h1>
+<p id="how">Tap the photo to make it larger, then drag to move around. Tap again to see all of it. With a keyboard: space, then the arrow keys.</p>
+<div class="zoom"><label><input type="checkbox" class="sr" aria-label="Larger photo" aria-describedby="how"><img src="photo" alt="The photo of this purchase"></label></div>
+{% endblock %}

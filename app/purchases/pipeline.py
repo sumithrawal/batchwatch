@@ -34,6 +34,7 @@ from app.preprocess import clean_image
 
 from . import qr as qrmod
 from . import read_text as rt
+from .filetype import plain_photo
 
 INPUT_TYPES = ("bill", "strip", "carton", "pdf_invoice")
 ITEM_FIELDS = ("product", "batch", "mfg", "exp", "qty", "mrp")
@@ -76,7 +77,8 @@ class PurchaseRead:
     template_zone: str | None = None
     cost_inr: float = 0.0
     latency_ms: int = 0
-    redacted_png: bytes | None = None                # what gets stored (never the original)
+    redacted_png: bytes | None = None                # the processed page; stored for bills, where names are blacked out
+    photo_jpeg: bytes | None = None                  # strips and cartons: the colour photo without metadata, stored instead
     # Set when Stage 0 cannot read the photo (and no QR code was decoded): the API answers needs_retake
     # with this reason and stores nothing. A rejected photo is never turned into a silent "no match".
     needs_retake: dict[str, Any] | None = None
@@ -258,6 +260,8 @@ def read_photo(data: bytes, input_type: str, cfg: dict[str, Any], *, vision: Vis
                  preprocess_steps=steps, template_id=res.template_id)
     res.cost_inr = cost
     res.redacted_png = _png(gray)
+    if input_type != "bill":        # a bill can name the patient: only its blacked-out page is ever stored
+        res.photo_jpeg = plain_photo(data)
     res.latency_ms = int((time.perf_counter() - t0) * 1000)
     return res
 
