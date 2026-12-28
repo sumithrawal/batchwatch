@@ -27,6 +27,8 @@ reports/e2e/
 # Photo-type: the real-photo manifest names people's photos; trained models stay local.
 reports/photo_type/manifest_real.csv
 reports/photo_type/models_*/
+# Generated output of the synthetic run; the .md next to it is the committed report.
+reports/photo_type/photo_type_synthetic.json
 
 # DB backups (pg_dump); real data, never commit
 data/backups/
