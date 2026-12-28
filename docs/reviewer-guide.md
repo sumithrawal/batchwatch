@@ -11,19 +11,20 @@ Don't stop a prescribed medicine on your own; show this to your pharmacist or do
 
 ## What a match shows
 
-`GET /matches` lists pending matches, best first. Each match shows two rows side by side:
+Open the phone screen and tap **Review** (`docs/phone-screen.md`). It lists pending matches, best first. Each match shows
+two columns side by side, with differing characters of the batch marked:
 
 - **purchase:** what was read from your bill, strip or carton (product, batch, expiry);
 - **alert:** the regulator's list entry (product, batch, expiry, NSQ or spurious, month, source).
 
-It also shows the **reasons** and, when one was stored, the **photo** of your purchase (`crop_url`, with
-personal details on bills blacked out).
+It also shows the **reasons** and, when one was stored, the **photo** of your purchase (with
+personal details on bills blacked out; tap it for full size).
 
 | Tier | What it means | What you do |
 |---|---|---|
 | Strong | Same batch, similar product name. | Check the batch on the pack itself, then confirm or reject. |
 | Possible | The batch differs by one look-alike character (for example the letter O and the digit 0), or the product was not read. | Read the batch on the pack character by character. This is often a reading mistake. |
-| Weak | Same batch number, clearly different product. Not in the default list; ask for `tier=weak`. | Usually reject: batch numbers repeat across makers. |
+| Weak | Same batch number, clearly different product. Not in the default list; tap "Show weak matches". | Usually reject: batch numbers repeat across makers. |
 
 ## What to check
 
@@ -32,18 +33,23 @@ personal details on bills blacked out).
 3. Compare the product and strength (for example 500 mg against 650 mg), and the maker if the list names one.
 4. Compare the expiry date if both rows have one.
 
+## If the batch was misread
+
+Tap **Open the purchase memo**, type the batch from the pack and save. The lists are checked again at once. The old match
+stays, marked "Batch corrected since": reject it if the pack shows a different batch.
+
 ## How to record a decision
 
-Choose **confirm** (it is the listed batch) or **reject** (it is not). Give **your name** and **your reason**
-in your own words. A decision without either is refused. If you change your mind later, **reopen** it with
+Choose **confirm** (it is the listed batch) or **reject** (it is not). Tap a common reason or type your own; without one
+the decision is refused. Your name comes from your sign-in. If you change your mind later, **reopen** it with
 a reason.
 
-Behind the scenes this is one API call:
+The same through the JSON API, with a token from `python -m scripts.users token NAME`:
 
 ```
-POST /matches/{id}/decision
-{"action": "confirm", "actor": "Your Name", "reason": "batch EXL-24017 on the strip matches the list"}
-{"action": "reject",  "actor": "Your Name", "reason": "the strip says EXL24D17, a different batch"}
+POST /matches/{id}/decision        Authorization: Bearer <token>
+{"action": "confirm", "reason": "batch EXL-24017 on the strip matches the list"}
+{"action": "reject",  "reason": "the strip says EXL24D17, a different batch"}
 ```
 
 Every proposal and every decision is kept as its own event, with a snapshot of both rows. Nothing is

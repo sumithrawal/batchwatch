@@ -1,4 +1,4 @@
-# FormLens engine (R1-R2, R6-R14, R29-R30) and BatchWatch (R3-R5, R15-R28; R3-R5, R13 and R15 re-pointed in v1.1.0) requirements: the single source for docs/validation/requirements.md and traceability.md.
+# FormLens engine (R1-R2, R6-R14, R29-R30) and BatchWatch (R3-R5, R15-R28, R31-R35; R3-R5, R13 and R15 re-pointed in v1.1.0) requirements: the single source for docs/validation/requirements.md and traceability.md.
 # Regenerate both with: python -m scripts.build_validation_docs --junit <pytest junit xml>
 # Validation-style documentation, not a GAMP 5 / Part 11 compliance claim.
 #
@@ -38,7 +38,7 @@ requirements:
     text: >-
       The matcher only proposes: every new match is pending, with a 'proposed' event. GET /matches lists
       pending strong and possible matches (weak only on request). A match changes status only by
-      POST /matches/{id}/decision. (Until v1.1.0 this was the engine's field routing rule; that is now R29.)
+      POST /matches/{id}/decision or the same action on the phone screen. (Until v1.1.0 this was the engine's field routing rule; that is now R29.)
     kind: function
     tests:
       - tests/test_matching.py::test_purchase_direction_tiers_and_reasons
@@ -49,12 +49,13 @@ requirements:
   - id: R4
     title: A match is confirmed or rejected only by a named person with a reason
     text: >-
-      POST /matches/{id}/decision needs an actor and a reason; blank values are refused (422), and so is a
+      A decision needs a signed-in person (R31) and a reason; a blank reason is refused (422), and so is a
       match_events decision row without a reason (database CHECK). Confirming twice is refused (409). The
       response shows both rows, the reasons and the stored photo, and every message carries the safety sentence.
-      The match-review skill follows the same rule (R15). The actor is self-declared (no login).
+      The match-review skill follows the same rule (R15). The actor is the signed-in person; another name is refused.
     kind: function
     tests:
+      - tests/test_web.py::test_confirm_needs_a_reason_and_is_signed_with_the_login
       - tests/test_matching.py::test_decision_api_and_audit
       - tests/test_matching.py::test_match_events_cannot_be_changed
       - tests/test_matching.py::test_safety_text
@@ -328,7 +329,7 @@ requirements:
     text: >-
       A decision needs an actor and a reason; every proposal and decision is an append-only match_events row with
       an evidence snapshot (UPDATE/DELETE blocked); every message carries the sentence "Don't stop a prescribed
-      medicine on your own; show this to your pharmacist or doctor." The actor is self-declared (no login).
+      medicine on your own; show this to your pharmacist or doctor." The actor is the signed-in person; another name is refused.
     kind: function
     tests:
       - tests/test_matching.py::test_decision_api_and_audit
@@ -432,3 +433,75 @@ requirements:
       - tests/test_migrations.py::test_unknown_stage_rejected
       - tests/test_migrations.py::test_attempt_for_missing_document_rejected
     evidence: [db/migrations/002_cascade_tables.sql]
+
+  - id: R31
+    title: Only signed-in people use the screen and the API
+    text: >-
+      Every /app page but sign-in needs a session, and every JSON route but GET /health a bearer token. Passwords and
+      tokens are stored hashed; five wrong passwords lock the name for 15 minutes; signing out ends the session.
+    kind: function
+    tests:
+      - tests/test_web.py::test_every_page_needs_a_sign_in
+      - tests/test_web.py::test_sign_in_cookie_is_locked_down_and_errors_do_not_say_which_part_was_wrong
+      - tests/test_web.py::test_lockout_is_shown
+      - tests/test_web.py::test_sign_out_ends_the_session
+      - tests/test_auth.py::test_json_api_needs_a_token_and_health_does_not
+      - tests/test_auth.py::test_password_hash_is_salted_and_checked
+      - tests/test_auth.py::test_five_wrong_passwords_lock_the_name_for_a_while
+      - tests/test_auth.py::test_sessions_are_stored_hashed_expire_and_do_not_cross_kinds
+    evidence: [app/auth.py, docs/phone-screen.md]
+
+  - id: R32
+    title: Every form carries a CSRF token
+    text: >-
+      Every POST route of the screen refuses (403) a missing or wrong token and a token of another session, and every
+      form on every page carries one.
+    kind: function
+    tests:
+      - tests/test_web.py::test_every_post_is_refused_without_its_csrf_token
+      - tests/test_web.py::test_every_form_on_every_page_carries_a_token
+    evidence: [app/web/views.py]
+
+  - id: R33
+    title: Stored photos carry no metadata and files are what they say
+    text: >-
+      The file type is read from its first bytes; mismatched, damaged and oversized files are refused with a reason.
+      The stored page has no EXIF, GPS or other metadata.
+    kind: function
+    tests:
+      - tests/test_upload_files.py::test_stored_page_has_no_exif_or_gps
+      - tests/test_upload_files.py::test_strip_png_drops_metadata_and_keeps_the_picture
+      - tests/test_upload_files.py::test_type_comes_from_the_bytes
+      - tests/test_upload_files.py::test_wrong_files_are_refused_with_a_reason
+      - tests/test_web.py::test_wrong_and_oversized_files_are_explained
+    evidence: [app/purchases/filetype.py]
+
+  - id: R34
+    title: A correction is logged and checked against the lists again
+    text: >-
+      Correcting a field writes an append-only purchase_events row with old and new values and the person, and matches the
+      purchase again in the same transaction. A match from the old batch waits for a person, marked as corrected since; a
+      rejected match reopens only if batch or product changed; a confirmed match is never changed.
+    kind: function
+    tests:
+      - tests/test_purchase_fix.py::test_a_corrected_batch_is_logged_and_checked_again
+      - tests/test_purchase_fix.py::test_a_match_from_the_misread_batch_waits_for_a_person
+      - tests/test_purchase_fix.py::test_a_fix_reopens_a_rejected_match_only_when_the_batch_or_product_changed
+      - tests/test_purchase_fix.py::test_a_confirmed_match_is_never_changed_by_a_fix
+      - tests/test_purchase_fix.py::test_a_failed_list_check_undoes_the_fix
+      - tests/test_auth.py::test_purchase_log_cannot_be_changed
+      - tests/test_web.py::test_a_decision_on_an_outdated_batch_is_refused_and_the_match_says_so
+    evidence: [app/purchases/fix.py, db/migrations/008_users_and_purchase_events.sql]
+
+  - id: R35
+    title: The screen never gives a false all-clear
+    text: >-
+      "Not found" is shown only when the list check ran for that purchase, and says it doesn't prove the pack is genuine.
+      A failed check, a missing batch and a blurry photo (nothing stored) are each said plainly.
+    kind: function
+    tests:
+      - tests/test_web.py::test_a_failed_list_check_never_reads_as_not_found
+      - tests/test_web.py::test_no_batch_and_no_lists_are_said_plainly
+      - tests/test_web.py::test_blurry_photo_asks_for_a_retake_and_stores_nothing
+      - tests/test_web.py::test_exact_matches_name_the_characters_to_check_on_the_pack
+    evidence: [app/web/templates/memo.html]

@@ -40,7 +40,7 @@ reading and every human decision is recorded.
   every field that feeds the decision. Machine-accepted fields are right about 92 times in 100 on
   FUNSD, not always.
 - Records that must meet a regulation such as 21 CFR Part 11 or EU GMP Annex 11. FormLens has no
-  electronic signatures, no user authentication or roles, no validated hosting, and no controlled
+  electronic signatures, no user roles, no validated hosting, and no controlled
   retention.
 - Handwriting-heavy forms, non-Latin scripts, or tables with many rows: these have not been measured.
 - Unattended use with a vision model whose calibration was not fitted on similar forms.

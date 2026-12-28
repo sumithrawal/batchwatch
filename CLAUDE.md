@@ -110,5 +110,11 @@ a person. Design and source research: `docs/alerts.md`.
   validation; MLflow `batchwatch-photo-type`, registry `photo-type` alias candidate only). Champion needs a real-photo
   run that meets the rule written in the doc; never promote on synthetic/generated. Torch: `requirements-torch.txt`
   (CPU index, pinned). Tests use `tests/fixtures/photo_type/tiny/` only.
+- Phone screen (Phase 13, `docs/phone-screen.md`): `app/web/` (Jinja + HTMX, `/app/...`), accounts `app/auth.py` +
+  `python -m scripts.users add|passwd|disable|enable|token|list`, migration 008 (`users`, `sessions`, `login_failures`,
+  append-only `purchase_events`). Reached through code-server at `/proxy/8000/app/`: every URL must be relative. Every POST
+  route takes `Depends(posted)` (session + CSRF); the JSON API takes bearer tokens only; `GET /health` stays public.
+  Corrections go through `app/purchases/fix.py` + `matcher.rematch`. Never show "not found" unless the check ran.
+  Budget: CSS < 15 KB, page < 100 KB, HTMX the only JavaScript. Owner-only for now (`docs/risk.md` row 11).
 - Stage 0 rejection is never silent: `POST /purchases` returns `status: needs_retake` (blur score + advice) and stores
   nothing. `GET /matches` lists strong + possible by default (weak needs `tier=weak`). Risk notes: `docs/risk.md`.

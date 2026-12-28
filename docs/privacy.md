@@ -15,6 +15,9 @@ is a description of the design, not a legal opinion.
 | the redacted, preprocessed page of a photo | yes | `uploads/purchases/<sha256>.png` (git-ignored) | the reviewer compares it with the listed batch |
 | PDF invoices | rows only, no file | – | a PDF's text layer would still hold the names |
 | matches and decisions | yes, append-only | `matches`, `match_events` | the record of who decided what, and why |
+| corrections and uploads | yes, append-only | `purchase_events` | who added or corrected what, with old and new values |
+| account names, hashed passwords, hashed session tokens | yes | `users`, `sessions`, `login_failures` | sign-in |
+| photo metadata (EXIF, GPS, camera) | **no**: the stored page is re-drawn and stripped | – | a photo's GPS is often a home address |
 | real photos for evaluation | yes, on this box only | `data/photos/`, `data/labels/` (git-ignored) | to measure on real photos |
 
 - **Redaction:** on bills, lines above the items table that start with "Patient", "Customer", "Name of patient",
@@ -30,12 +33,12 @@ is a description of the design, not a legal opinion.
 
 ## Delete on request
 
-1. Delete the purchase rows of the upload (`DELETE FROM purchases WHERE photo_sha256 = '<sha>'`) and its file
-   `uploads/purchases/<sha>.png`.
-2. **Known gap:** a purchase with a match cannot be deleted this way. `match_events` is append-only (a trigger
+1. Delete the photo: `uploads/purchases/<sha>.png`. This always works.
+2. **Known gap:** the rows cannot be deleted simply. Since v1.2.0 every upload has a row in `purchase_events`, which is
+   append-only and references the purchase; before that, only purchases with a match were affected. `match_events` is append-only (a trigger
    blocks UPDATE and DELETE), its evidence snapshot holds a copy of the purchase row (product, batch, expiry,
-   shop; no names), and `matches` references the purchase. Deleting it today needs a database owner to drop
-   the trigger for one transaction. There is no endpoint for this yet. Before anyone else's data is stored, a
+   shop; no names), and `matches` references the purchase. Deleting them today needs a database owner to drop
+   the triggers for one transaction. There is no endpoint for this yet. Before anyone else's data is stored, a
    documented erasure path is needed, for example replacing the snapshot with a tombstone event.
 3. Evaluation photos: delete the file from `data/photos/` and its line from `data/labels/`.
 

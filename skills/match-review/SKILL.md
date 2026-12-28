@@ -10,8 +10,10 @@ Not of Standard Quality (NSQ) and spurious lists. The matcher only **proposes**:
 `pending`, and only a person can confirm or reject it. Your job is to show the person what was found,
 side by side, and record their decision exactly as they give it.
 
-Base URL: the `BATCHWATCH_API` environment variable (default `http://127.0.0.1:8000`). Localhost only,
-no login: the person names themselves in each decision.
+Base URL: the `BATCHWATCH_API` environment variable (default `http://127.0.0.1:8000`). Localhost only.
+Every call needs `Authorization: Bearer $BATCHWATCH_TOKEN`. The person makes their own token with
+`python -m scripts.users token NAME`; never print it, and never make or borrow one for them. A decision is
+recorded under the token owner's name, so only record decisions of that person.
 
 ## Hard rules
 
@@ -67,7 +69,8 @@ End with the `message` from the response. It already carries the safety sentence
 ## 3. Record a decision (only per the hard rules)
 
 ```bash
-curl -s -X POST "$BATCHWATCH_API/matches/7/decision" -H 'Content-Type: application/json' \
+curl -s -X POST "$BATCHWATCH_API/matches/7/decision" -H "Authorization: Bearer $BATCHWATCH_TOKEN" \
+  -H 'Content-Type: application/json' \
   -d '{"action": "confirm", "actor": "Asha", "reason": "batch EXL-24017 on the strip matches the list"}'
 ```
 
@@ -75,7 +78,8 @@ curl -s -X POST "$BATCHWATCH_API/matches/7/decision" -H 'Content-Type: applicati
 is the updated match (`examples/decision_confirmed.json`): tell the person the new `status`, quote its
 `message`, and mention that the decision is kept as an event (`events`) with a snapshot of both rows.
 
-Errors: `422` blank or missing actor or reason, `409` the match is not in a state that allows the action
+Errors: `401` missing, wrong or expired token (ask the person for a new one), `422` blank or missing reason, or an
+`actor` who is not the token's owner (that person must use their own token or the phone screen), `409` the match is not in a state that allows the action
 (for example confirming twice), `404` no such match.
 
 ## Eval

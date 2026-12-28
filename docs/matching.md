@@ -11,7 +11,12 @@ GET  /matches/{id}            -> both rows, the reasons, the audit events, the c
 GET  /matches/{id}/crop       -> the purchase's stored (redacted) page
 POST /matches/{id}/decision   -> {"action": "confirm" | "reject" | "reopen", "reason": "...", "actor": "..."}
 ```
-Localhost only, and there is no login yet. A decision names its reviewer in `actor` and needs a reason.
+Localhost only, with a bearer token (`python -m scripts.users token NAME`). The reviewer is the token's owner; `actor` may be
+left out and must match if sent. A decision needs a reason. People use the phone screen (`docs/phone-screen.md`).
+
+Correcting a purchase calls `matcher.rematch`: new pairs are proposed, pending ones refreshed, a rejected one reopened
+(logged) only if the batch or product changed and the pair isn't weak, and confirmed ones left alone. A pending match the
+new batch no longer supports stays, for a person to reject.
 
 ## 1. Tables (migration 006)
 
@@ -65,7 +70,7 @@ higher id. An advisory lock per direction stops two runs from overlapping and sk
 - **Audit trail (Part 11 11.10(e), ch 36).** Audit trails must be secure, computer-generated and time-stamped. They
   record the date and time of operator entries and actions, and a change must not obscure what was recorded before.
   Here that is the append-only `match_events` with actor, reason, time and an evidence snapshot. This is a design
-  reference, not a compliance claim: there is no login, so "actor" is self-declared.
+  reference, not a compliance claim: "actor" is the signed-in person, but there are no roles or electronic signatures.
 
 ## 3. Evaluation (`scripts/build_planted_set.py`, `scripts/run_matching_eval.py`)
 
