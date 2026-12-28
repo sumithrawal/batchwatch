@@ -2,6 +2,17 @@
 
 Format: one entry per release, newest first. Numbers come from `reports/`; each has its data tag.
 
+## v1.4.0 (2026-12-28): the first real strip
+
+- The first real photo is labelled and scored: batch, expiry and product 0/1 each (n=1) [real]. OCR never found the batch
+  panel. What was tried and what helped is in `docs/purchases.md` section 6. **The reader itself is unchanged**: one photo
+  can't set a threshold.
+- New `python -m scripts.debug_photo`: saves each preprocessing step, the OCR boxes and one-change-at-a-time experiments.
+- Strips and cartons are now stored and shown in colour, without metadata; tap to zoom. Bills still keep only the grey page
+  with names blacked out. Older purchases keep their grey copy until the same photo is added again.
+- A typed batch with 0/O, 1/I, 5/S or 8/B shows a hint: "Check: zero or the letter O?"
+- Requirement R37 is new. Tests: 543 before, 562 after.
+
 ## v1.3.0 (2026-12-28): delete a purchase
 
 - Delete a purchase on request, from its page: fields, photo and every copy in the logs are removed, its matches become
