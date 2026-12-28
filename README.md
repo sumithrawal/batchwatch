@@ -144,7 +144,7 @@ python -m scripts.run_matcher --direction alerts                  # re-check pas
 
 The phone screen at `/app/` (sign in, add, fix, review, history): [docs/phone-screen.md](docs/phone-screen.md).
 
-JSON API (BatchWatch 1.4.0; every route but `/health` needs `Authorization: Bearer`, from `python -m scripts.users token NAME`):
+JSON API (BatchWatch 1.5.0; every route but `/health` needs `Authorization: Bearer`, from `python -m scripts.users token NAME`):
 - `GET /health`.
 - `POST /purchases` (a file plus `input_type`: bill | strip | carton | pdf_invoice) returns `read`, `needs_retake`
   or, once a photo-type champion exists, `needs_user_label`. `GET /purchases/{id}` returns one purchase (`410` once
@@ -171,7 +171,7 @@ python -m scripts.build_eval_matrix --batchwatch                            # re
 python -m scripts.bw_gate                    # the CI gate, locally (synthetic list only)
 ```
 
-CI runs lint, tests (576, with Postgres, Tesseract and no network), and two replay gates: the FormLens smoke eval,
+CI runs lint, tests (578, with Postgres, Tesseract and no network), and two replay gates: the FormLens smoke eval,
 and the BatchWatch gate. The BatchWatch gate fails if recall drops more than 0.05, false alarms rise more than 1.0
 per 100, or silently missed rises more than 0.05.
 

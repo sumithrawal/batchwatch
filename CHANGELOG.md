@@ -2,6 +2,12 @@
 
 Format: one entry per release, newest first. Numbers come from `reports/`; each has its data tag.
 
+## v1.5.0 (2026-12-28): turn a photo
+
+- "Turn photo" on the purchase page turns the stored photo a quarter clockwise. Each turn is logged with the person's name
+  (migration 010). No field is read again or changed, and adding the same photo again keeps the direction.
+- Tests for phone orientation tags 3, 6 and 8. Tests: 567 before, 578 after.
+
 ## v1.4.0 (2026-12-28): the first real strip
 
 - The first real photo is labelled and scored: batch, expiry and product 0/1 each (n=1) [real]. OCR never found the batch
