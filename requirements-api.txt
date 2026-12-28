@@ -5,6 +5,7 @@ psycopg[binary]
 httpx
 python-multipart
 python-dotenv
+jinja2
 pillow
 pyyaml
 numpy

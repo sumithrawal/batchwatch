@@ -21,7 +21,7 @@ RUN pip install --no-cache-dir -r requirements-torch.txt
 # The app, plus the migrations and migrate script so deploy.sh can run them from this image.
 COPY app/ app/
 COPY db/ db/
-COPY scripts/__init__.py scripts/migrate.py scripts/
+COPY scripts/__init__.py scripts/migrate.py scripts/users.py scripts/
 
 # Never run as root inside the container.
 RUN useradd --create-home --uid 10001 formlens && mkdir -p uploads && chown formlens uploads

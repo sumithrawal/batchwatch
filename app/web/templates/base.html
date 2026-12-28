@@ -1,0 +1,27 @@
+{% import "parts.html" as ui %}<!doctype html>
+<html lang="en-IN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#b9cbbf">
+<title>{% block title %}{% endblock %} – BatchWatch</title>
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="{{ root }}static/memo.css">
+{% block script %}{% endblock %}
+</head>
+<body>
+<a class="skip" href="#main">Skip to the page</a>
+<header>
+  <p class="shop">BatchWatch</p>
+  {% if user %}<form method="post" action="{{ root }}logout">{{ ui.token(csrf) }}<span>{{ user.name }}</span> <button class="plain">Sign out</button></form>{% endif %}
+</header>
+<main id="main" tabindex="-1">{% block main %}{% endblock %}</main>
+{% if user %}
+<nav id="nav" aria-label="Pages">
+  {% for to, name in (("add", "Add"), ("review", "Review"), ("history", "History")) %}
+  <a href="{{ root }}{{ to }}"{% if here == to %} aria-current="page"{% endif %}>{{ name }}{% if to == "review" and pending %} <b>{{ pending }}<span class="sr"> waiting</span></b>{% endif %}</a>
+  {% endfor %}
+</nav>
+{% endif %}
+</body>
+</html>

@@ -34,10 +34,11 @@ def renormalise(row: dict[str, Any]) -> dict[str, Any]:
     return out
 
 
-def save(conn: psycopg.Connection, read: PurchaseRead, store_dir: Path = STORE_DIR) -> list[int]:
+def save(conn: psycopg.Connection, read: PurchaseRead, store_dir: Path | None = None) -> list[int]:
     """Insert all rows of one upload; re-uploading the same file returns the existing ids."""
     stored = None
     if read.redacted_png is not None:
+        store_dir = store_dir or STORE_DIR       # looked up here, not in the signature, so tests can point it elsewhere
         store_dir.mkdir(parents=True, exist_ok=True)
         stored = store_dir / f"{read.photo_sha256}.png"
         stored.write_bytes(strip_png(read.redacted_png))     # no EXIF, no GPS, no text chunks

@@ -71,6 +71,16 @@ def message(status: str, alert: dict[str, Any]) -> str:
             "and product with the list. " + SAFETY)
 
 
+def stored_page(path: str | None) -> Path:
+    """The file of a stored page, or 404. Anything outside uploads/purchases/ is never served."""
+    if not path:
+        raise HTTPException(404, "no stored page for this purchase")
+    p = Path(path).resolve()
+    if STORE_ROOT.resolve() not in p.parents or not p.is_file():
+        raise HTTPException(404, "stored page not available")
+    return p
+
+
 def _load(conn: psycopg.Connection, match_id: int, lock: bool = False) -> dict[str, Any]:
     with conn.cursor(row_factory=dict_row) as cur:
         m = cur.execute("SELECT * FROM matches WHERE id = %s" + (" FOR UPDATE" if lock else ""), (match_id,)).fetchone()
@@ -120,14 +130,7 @@ def get_match(match_id: int, conn: psycopg.Connection = Depends(get_conn)):
 @router.get("/{match_id}/crop")
 def get_crop(match_id: int, conn: psycopg.Connection = Depends(get_conn)):
     """The stored (redacted) page of the purchase. Only files under uploads/purchases/ are served."""
-    m = _load(conn, match_id)
-    path = m["purchase"].get("stored_image")
-    if not path:
-        raise HTTPException(404, "no stored page for this purchase")
-    p = Path(path).resolve()
-    if STORE_ROOT.resolve() not in p.parents or not p.is_file():
-        raise HTTPException(404, "stored page not available")
-    return FileResponse(p, media_type="image/png")
+    return FileResponse(stored_page(_load(conn, match_id)["purchase"].get("stored_image")), media_type="image/png")
 
 
 @router.post("/{match_id}/decision")

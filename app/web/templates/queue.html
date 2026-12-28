@@ -1,0 +1,24 @@
+{% extends "base.html" %}{% import "parts.html" as ui %}{% set here = "review" %}
+{% block title %}Review{% endblock %}
+{% block main %}
+<h1>{{ "Weak matches" if weak else "To review" }}</h1>
+{% if weak %}<p>The batch number is listed, but for a clearly different medicine. Usually another maker used the same number.</p>{% endif %}
+{% if late %}<p class="problem">{{ late }} {{ "purchase has" if late == 1 else "purchases have" }} not been compared with the lists yet. Open {{ "it" if late == 1 else "one" }} from History and choose Check the lists now.</p>{% endif %}
+{% if rows %}
+<ul class="queue">
+{% for r in rows %}
+  <li><a href="review/{{ r.id }}">
+    <span class="name">{{ r.product_raw or "Medicine not read" }}</span>
+    <span class="tier">{{ "Different medicine" if r.tier == "weak" else "Look closely" if r.differs or r.tier == "possible" else "Reads the same" }}</span>
+    <span class="pair"><span>Yours</span> {{ ui.batch(r.mine) }}</span>
+    <span class="pair"><span>Listed</span> {{ ui.batch(r.listed) }}</span>
+  </a></li>
+{% endfor %}
+</ul>
+{% else %}
+<p>Nothing is waiting for you. New matches appear here when a photo is added or a new list is loaded.</p>
+<p><a class="main" href="add">Add a purchase</a></p>
+{% endif %}
+{% if others and not weak %}<p><a href="review?weak=1">Show {{ others }} weak {{ "match" if others == 1 else "matches" }}</a></p>{% endif %}
+{% if weak %}<p><a href="review">Back to the main list</a></p>{% endif %}
+{% endblock %}

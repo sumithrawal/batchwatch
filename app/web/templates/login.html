@@ -1,0 +1,15 @@
+{% extends "base.html" %}{% import "parts.html" as ui %}
+{% block title %}Sign in{% endblock %}
+{% block main %}
+<h1>Sign in</h1>
+{% if error %}<p class="problem" role="alert" id="why">{{ error }}</p>{% endif %}
+<form method="post" action="login" class="lines">
+  {{ ui.token(csrf) }}
+  <label for="name">Name</label>
+  <input id="name" name="name" value="{{ name or '' }}" autocomplete="username" autocapitalize="words" required maxlength="100"{% if error %} aria-describedby="why"{% endif %}>
+  <label for="password">Password</label>
+  <input id="password" name="password" type="password" autocomplete="current-password" required maxlength="200">
+  <button class="main">Sign in</button>
+</form>
+<p class="small">Forgot the password? Set a new one on the box.</p>
+{% endblock %}

@@ -3,6 +3,7 @@
 PyYAML==6.0.5
 fastapi==0.168.4
 httpx==0.29.0
+jinja2==3.1.6
 matplotlib==3.11.2
 mlflow==3.19.0
 numpy==2.5.5
