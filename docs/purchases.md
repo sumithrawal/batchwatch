@@ -182,6 +182,12 @@ Even at 8 of 8 the batch rule returned nothing, because "B.No." itself was misre
 **QR:** not decoded on the untouched original, in any colour channel, or in 468 cleaned-up versions of the cut-out code. A crease
 runs through it. Retaking the photo with the foil flat is the likely fix.
 
+**Upside-down photos** (n=2 strips) [real]. The phone's orientation tag is applied to the pixels before all metadata is removed,
+for reading and for storing (tests: tags 3, 6 and 8). That can't help when the strip itself is held upside down, or when an app
+has already dropped the tag: the first strip's file has none. A pack also has text in several directions, so no single turn is
+right. Reading both strips at 0, 90, 180 and 270 degrees found no batch in any direction. Tesseract's orientation detection isn't
+usable here: for the second strip, whose main text is upside down, it said "no turn", and "turn 180" once it was the right way up.
+
 Next, once there are at least 20 labelled strips: a step that finds the panel, chosen on some strips and tested on others.
 
 ## 7. Tests (synthetic fixtures only; CI needs no real photos)
