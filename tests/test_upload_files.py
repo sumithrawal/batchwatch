@@ -69,6 +69,29 @@ def test_plain_photo_keeps_colour_and_direction_and_drops_every_note():
     assert Image.open(io.BytesIO(filetype.plain_photo(big.getvalue()))).size == (4096, 2048)
 
 
+# What a phone writes: the pixels as the sensor saw them, and a tag saying how far to turn them clockwise to be upright.
+TURN = {3: Image.Transpose.ROTATE_180, 6: Image.Transpose.ROTATE_90, 8: Image.Transpose.ROTATE_270}
+
+
+@pytest.mark.parametrize("kind", ["strip", "carton", "bill"])
+@pytest.mark.parametrize("tag", [3, 6, 8])
+def test_a_turned_phone_photo_is_stored_and_read_upright(conn, tmp_path, tag, kind):
+    upright = Image.open(io.BytesIO(_photo(size=(740, 500)))).convert("RGB")
+    exif = Image.Exif()
+    exif[0x0112], exif[0x010F] = tag, "SecretPhone"
+    out = io.BytesIO()
+    upright.transpose(TURN[tag]).save(out, "JPEG", exif=exif, quality=95, comment=kind.encode())
+    read = pipeline.read_upload(out.getvalue(), kind, pipeline.load_purchase_config())
+    store.save(conn, read, tmp_path)
+    stored = Image.open(next(tmp_path.iterdir()))
+    assert stored.size == upright.size and not stored.getexif()         # turned first, then the tag is gone
+    # Only the right way up puts the dark text where it was: any other turn moves it by hundreds of pixels.
+    dark = lambda img: np.asarray(img.convert("L")) < 128  # noqa: E731
+    assert (dark(stored) & dark(upright)).sum() > 0.9 * dark(upright).sum()
+    if kind != "bill":
+        assert read.rows[0]["batch_norm"] == "EXL24017"
+
+
 def test_strip_png_drops_metadata_and_keeps_the_picture():
     info = PngInfo()
     info.add_text("Location", "12.97,77.59")
